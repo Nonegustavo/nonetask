@@ -1,0 +1,75 @@
+import type { DayKey } from '../lib/dates'
+
+export type { DayKey }
+
+/** 'AAAA-MM': a month of the monthly log, or a month of the future log. */
+export type MonthKey = string
+
+export interface Synced {
+  id: string
+  /** Client timestamp (ms) of the last change; the newest change wins on sync. */
+  updatedAt: number
+  deleted: 0 | 1
+  /** 1 while the change hasn't reached the server. */
+  dirty: 0 | 1
+}
+
+export type Theme = 'system' | 'light' | 'dark'
+
+export interface Settings extends Synced {
+  theme: Theme
+  /** From this many migrations on, a task is shown as dragging along. */
+  staleAfter: number
+}
+
+/** The three kinds of bullet: a task (•), an event (○) and a note (–). */
+export type EntryType = 'task' | 'event' | 'note'
+
+/**
+ * Where a bullet lives: a day's page (`date`), a month's task list (`month`), or the future log, the
+ * months ahead (`month` too).
+ */
+export type EntryLog = 'daily' | 'monthly' | 'future'
+
+/**
+ * What became of a task: still open (•), done (×), migrated to another page (>), scheduled to a month
+ * ahead (<), or dropped (struck through). Events and notes stay 'open'.
+ */
+export type EntryStatus = 'open' | 'done' | 'migrated' | 'scheduled' | 'cancelled'
+
+/** One bullet. */
+export interface Entry extends Synced {
+  type: EntryType
+  text: string
+  log: EntryLog
+  /** The day of a daily bullet. */
+  date?: DayKey
+  /** The month of a monthly or future bullet. */
+  month?: MonthKey
+  status: EntryStatus
+  /** The * sign: it matters. */
+  priority?: boolean
+  /** The ! sign: an idea worth keeping. */
+  inspiration?: boolean
+  /** "HH:mm", for a reminder or an event's time. */
+  time?: string
+  /** The bullet this one hangs under, on the same page. */
+  parentId?: string
+  /** Position among its siblings. */
+  order: number
+  /** The first bullet of a task that was migrated (copies point back to it). */
+  originId?: string
+  /** The bullet this one was copied from, in its last migration. */
+  migratedFromId?: string
+  /** How many times the task was carried to another page. */
+  migrationCount: number
+  /** When it was done or dropped (ms). */
+  closedAt?: number
+}
+
+/** What was written in the review of a day or of a month: id is `day:AAAA-MM-DD` or `month:AAAA-MM`. */
+export interface Reflection extends Synced {
+  date?: DayKey
+  month?: MonthKey
+  text: string
+}

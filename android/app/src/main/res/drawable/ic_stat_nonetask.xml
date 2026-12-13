@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon for the notifications (task reminders): white on transparent. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path android:fillColor="#00000000" android:pathData="M134,158L170,194M170,158L134,194" android:strokeWidth="40" android:strokeLineCap="round" android:strokeColor="#FFFFFFFF" />
+    <path android:fillColor="#00000000" android:pathData="M216,176H376" android:strokeWidth="40" android:strokeLineCap="round" android:strokeColor="#FFFFFFFF" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M130,256a22,22 0 1 0 44,0a22,22 0 1 0 -44,0z" />
+    <path android:fillColor="#00000000" android:pathData="M216,256H376" android:strokeWidth="40" android:strokeLineCap="round" android:strokeColor="#FFFFFFFF" />
+    <path android:fillColor="#00000000" android:pathData="M138,316L168,336L138,356" android:strokeWidth="40" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeColor="#FFFFFFFF" />
+    <path android:fillColor="#00000000" android:pathData="M216,336H336" android:strokeWidth="40" android:strokeLineCap="round" android:strokeColor="#FFFFFFFF" />
+</vector>

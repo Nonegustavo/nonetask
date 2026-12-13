@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same bullets for Android's themed icons, which tint them with the wallpaper's colors. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.1667"
+        android:scaleY="0.1667"
+        android:translateX="11.33"
+        android:translateY="11.33">
+        <path android:fillColor="#00000000" android:pathData="M134,158L170,194M170,158L134,194" android:strokeWidth="24" android:strokeLineCap="round" android:strokeColor="#FF000000" />
+        <path android:fillColor="#00000000" android:pathData="M216,176H376" android:strokeWidth="32" android:strokeLineCap="round" android:strokeColor="#FF000000" />
+        <path android:fillColor="#FF000000" android:pathData="M130,256a22,22 0 1 0 44,0a22,22 0 1 0 -44,0z" />
+        <path android:fillColor="#00000000" android:pathData="M216,256H376" android:strokeWidth="32" android:strokeLineCap="round" android:strokeColor="#FF000000" />
+        <path android:fillColor="#00000000" android:pathData="M138,316L168,336L138,356" android:strokeWidth="24" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeColor="#FF000000" />
+        <path android:fillColor="#00000000" android:pathData="M216,336H336" android:strokeWidth="32" android:strokeLineCap="round" android:strokeColor="#FF000000" />
+    </group>
+</vector>

@@ -1,0 +1,184 @@
+import { describe, expect, it } from 'vitest'
+import type { Entry } from '../../db/types'
+import { bulletSign, futureMonths, indent, isStale, migration, outdent, pageLines, parseQuick, quickText, reviewQueue } from './logic'
+
+let seq = 0
+const entry = (fields: Partial<Entry> = {}): Entry => ({
+  id: `e${++seq}`,
+  type: 'task',
+  text: 'Ligar para o banco',
+  log: 'daily',
+  date: '2026-12-13',
+  status: 'open',
+  order: 0,
+  migrationCount: 0,
+  updatedAt: 1,
+  deleted: 0,
+  dirty: 0,
+  ...fields,
+})
+
+describe('parseQuick', () => {
+  it('reads the signs of rapid logging', () => {
+    expect(parseQuick('. comprar pão')).toEqual({ type: 'task', text: 'comprar pão' })
+    expect(parseQuick('o aniversário da Ana')).toEqual({ type: 'event', text: 'aniversário da Ana' })
+    expect(parseQuick('- o pneu está baixo')).toEqual({ type: 'note', text: 'o pneu está baixo' })
+    expect(parseQuick('* . pagar o IPVA')).toEqual({ type: 'task', text: 'pagar o IPVA', priority: true })
+    expect(parseQuick('! - app de receitas')).toEqual({ type: 'note', text: 'app de receitas', inspiration: true })
+  })
+
+  it('makes a task of a line with no sign', () => {
+    expect(parseQuick('  responder o e-mail ')).toEqual({ type: 'task', text: 'responder o e-mail' })
+  })
+
+  it('needs the space after a sign, so ordinary text stays as it is', () => {
+    expect(parseQuick('ok, feito')?.text).toBe('ok, feito')
+    expect(parseQuick('-5 kg na balança')?.text).toBe('-5 kg na balança')
+    expect(parseQuick('*nota*')?.text).toBe('*nota*')
+  })
+
+  it('takes a time at the start', () => {
+    expect(parseQuick('o 14:30 dentista')).toEqual({ type: 'event', text: 'dentista', time: '14:30' })
+    expect(parseQuick('9h reunião')).toMatchObject({ text: 'reunião', time: '09:00' })
+    expect(parseQuick('9h30 reunião')).toMatchObject({ text: 'reunião', time: '09:30' })
+    expect(parseQuick('25:00 não é hora')).toMatchObject({ text: '25:00 não é hora' })
+    expect(parseQuick('10 pães')).toMatchObject({ text: '10 pães' })
+  })
+
+  it('ignores an empty line', () => {
+    expect(parseQuick('   ')).toBeUndefined()
+    expect(parseQuick('. ')).toBeUndefined()
+  })
+})
+
+describe('bulletSign', () => {
+  it('draws each kind and what became of a task', () => {
+    expect(bulletSign({ type: 'task', status: 'open' })).toBe('•')
+    expect(bulletSign({ type: 'task', status: 'done' })).toBe('×')
+    expect(bulletSign({ type: 'task', status: 'migrated' })).toBe('>')
+    expect(bulletSign({ type: 'task', status: 'scheduled' })).toBe('<')
+    expect(bulletSign({ type: 'event', status: 'open' })).toBe('○')
+    expect(bulletSign({ type: 'note', status: 'open' })).toBe('–')
+  })
+})
+
+describe('pageLines', () => {
+  it('puts children right after their parent, in order', () => {
+    const a = entry({ order: 0 })
+    const b = entry({ order: 1 })
+    const a2 = entry({ parentId: a.id, order: 1 })
+    const a1 = entry({ parentId: a.id, order: 0 })
+    expect(pageLines([b, a2, a, a1]).map((l) => [l.entry.id, l.depth])).toEqual([
+      [a.id, 0],
+      [a1.id, 1],
+      [a2.id, 1],
+      [b.id, 0],
+    ])
+  })
+
+  it('shows a bullet whose parent is gone at the top, and survives a loop', () => {
+    const orphan = entry({ parentId: 'gone' })
+    const x = entry({ id: 'x', parentId: 'y' })
+    const y = entry({ id: 'y', parentId: 'x' })
+    expect(pageLines([orphan, x, y]).map((l) => l.entry.id).sort()).toEqual([orphan.id, 'x', 'y'].sort())
+  })
+})
+
+describe('indent and outdent', () => {
+  it('puts a bullet under the one above and takes it back out after its parent', () => {
+    const a = entry({ order: 0 })
+    const b = entry({ order: 1 })
+    const c = entry({ order: 2 })
+    expect(indent([a, b, c], a.id)).toBeUndefined()
+    const move = indent([a, b, c], b.id)
+    expect(move).toEqual({ id: b.id, parentId: a.id, order: 0 })
+
+    const nested = { ...b, parentId: a.id, order: 0 }
+    expect(outdent([a, nested, c], nested.id)).toEqual([
+      { id: b.id, parentId: undefined, order: 1 },
+      { id: c.id, parentId: undefined, order: 2 },
+    ])
+    expect(outdent([a, nested, c], a.id)).toBeUndefined()
+  })
+})
+
+describe('migration', () => {
+  it('copies the task to the new page and marks the old one', () => {
+    const first = entry({ priority: true, time: '08:00' })
+    const { copy, original } = migration(first, { log: 'daily', date: '2026-12-14' }, 3)
+    expect(copy).toEqual({
+      type: 'task',
+      text: first.text,
+      priority: true,
+      time: '08:00',
+      log: 'daily',
+      date: '2026-12-14',
+      status: 'open',
+      order: 3,
+      originId: first.id,
+      migratedFromId: first.id,
+      migrationCount: 1,
+    })
+    expect(original).toEqual({ status: 'migrated' })
+  })
+
+  it('keeps where the task began over several migrations, and counts them', () => {
+    const second = entry({ originId: 'first', migratedFromId: 'first', migrationCount: 1 })
+    const { copy } = migration(second, { log: 'monthly', month: '2027-01' }, 0)
+    expect(copy).toMatchObject({ originId: 'first', migratedFromId: second.id, migrationCount: 2, log: 'monthly', month: '2027-01' })
+    expect(copy).not.toHaveProperty('date')
+  })
+
+  it('marks a task sent to the future log as scheduled', () => {
+    expect(migration(entry(), { log: 'future', month: '2027-03' }, 0).original).toEqual({ status: 'scheduled' })
+  })
+})
+
+describe('isStale', () => {
+  it('flags an open task carried along many times', () => {
+    expect(isStale(entry({ migrationCount: 3 }), 3)).toBe(true)
+    expect(isStale(entry({ migrationCount: 2 }), 3)).toBe(false)
+    expect(isStale(entry({ migrationCount: 5, status: 'done' }), 3)).toBe(false)
+  })
+})
+
+describe('reviewQueue', () => {
+  it('lists what is left from earlier days and months, and what the future kept for now', () => {
+    const today = '2026-12-13'
+    const yesterday = entry({ date: '2026-12-12' })
+    const lastWeek = entry({ date: '2026-12-06' })
+    const todays = entry({ date: today })
+    const doneBefore = entry({ date: '2026-12-10', status: 'done' })
+    const eventBefore = entry({ date: '2026-12-10', type: 'event' })
+    const november = entry({ log: 'monthly', date: undefined, month: '2026-11' })
+    const december = entry({ log: 'monthly', date: undefined, month: '2026-12' })
+    const futureNow = entry({ log: 'future', date: undefined, month: '2026-12', type: 'event' })
+    const futureLater = entry({ log: 'future', date: undefined, month: '2027-02' })
+    const deleted = entry({ date: '2026-12-01', deleted: 1 })
+
+    const queue = reviewQueue(
+      [yesterday, lastWeek, todays, doneBefore, eventBefore, november, december, futureNow, futureLater, deleted],
+      today,
+    )
+    expect(queue.map((i) => [i.entry.id, i.kind])).toEqual([
+      [futureNow.id, 'future'],
+      [november.id, 'month'],
+      [lastWeek.id, 'day'],
+      [yesterday.id, 'day'],
+    ])
+  })
+})
+
+describe('futureMonths', () => {
+  it('starts after this month and crosses the year', () => {
+    expect(futureMonths('2026-12', 3)).toEqual(['2027-01', '2027-02', '2027-03'])
+  })
+})
+
+describe('quickText', () => {
+  it('writes back what parseQuick reads', () => {
+    for (const line of ['* o 14:30 Dentista', '- Ideia solta', '! Livro novo', 'Comprar pão']) {
+      expect(quickText(parseQuick(line)!)).toBe(line)
+    }
+  })
+})

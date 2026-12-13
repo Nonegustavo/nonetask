@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon: straight to writing in today's page (MainActivity reads the nonetask:// link). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="note"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_note"
+        android:shortcutLongLabel="@string/shortcut_note_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.nonegustavo.nonetask"
+            android:targetClass="io.github.nonegustavo.nonetask.MainActivity"
+            android:data="nonetask://app/?anotar=1" />
+    </shortcut>
+</shortcuts>

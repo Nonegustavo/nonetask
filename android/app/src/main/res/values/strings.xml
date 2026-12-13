@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NoneTask</string>
+    <string name="title_activity_main">NoneTask</string>
+    <string name="package_name">io.github.nonegustavo.nonetask</string>
+    <string name="custom_url_scheme">io.github.nonegustavo.nonetask</string>
+    <string name="shortcut_note">Anotar</string>
+    <string name="shortcut_note_long">Anotar no dia</string>
+</resources>
