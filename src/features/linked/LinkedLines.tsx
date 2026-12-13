@@ -1,0 +1,87 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useMemo } from 'react'
+import { useToast } from '../../components/Toast'
+import { cx } from '../../components/ui'
+import { db } from '../../db/schema'
+import type { DayKey } from '../../db/types'
+import { tapFeedback } from '../../lib/haptics'
+import { Sign, signShape } from '../journal/Sign'
+import { linkedItems, mirrorOf, type LinkedItem } from './items'
+import { toggleBill, toggleHabit } from './sync'
+
+/** Everything the other apps put on a day; undefined while loading. */
+export function useLinked(day: DayKey, today: DayKey): LinkedItem[] | undefined {
+  const rows = useLiveQuery(() => db.mirror.toArray(), [])
+  return useMemo(() => (rows ? linkedItems(day, today, mirrorOf(rows)) : undefined), [rows, day, today])
+}
+
+const SOURCE_NAME = { workout: 'NoneFit', habit: 'NoneFit', bill: 'NoneCash' } as const
+
+/**
+ * The day's workouts, habits and bills, written on the page as bullets of their own, each with a small
+ * mark of the app it comes from. Checking a habit or a bill here checks it in its app too.
+ */
+export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
+  const items = useLinked(day, today)
+  const toast = useToast()
+  if (!items || items.length === 0) return null
+
+  async function toggle(item: LinkedItem) {
+    if (!item.action) return
+    tapFeedback()
+    const action = item.action
+    const done =
+      action.kind === 'habit' ? await toggleHabit(action.habitId, action.date) : await toggleBill(action.billId, action.month, today)
+    const message =
+      action.kind === 'habit'
+        ? done
+          ? 'Hábito feito, também no NoneFit.'
+          : 'Hábito desmarcado, também no NoneFit.'
+        : done
+          ? 'Conta paga, também no NoneCash.'
+          : 'Pagamento desfeito, também no NoneCash.'
+    toast({ message })
+  }
+
+  return (
+    <ul aria-label="Dos outros apps" className="mb-(--g)">
+      {items.map((item) => {
+        const closed = item.state !== 'open' && item.state !== 'late'
+        const sign = (
+          <Sign
+            shape={signShape(item.type, item.state === 'done' ? 'done' : item.state === 'skipped' ? 'skipped' : 'open')}
+          />
+        )
+        return (
+          <li key={item.key} className="g-line flex items-start">
+            {item.action ? (
+              <button
+                type="button"
+                aria-label={item.state === 'done' ? `Reabrir: ${item.text}` : `Concluir: ${item.text}`}
+                onClick={() => void toggle(item)}
+                className="g-cell rounded-md text-accent-ink hover:bg-surface-2"
+              >
+                {sign}
+              </button>
+            ) : (
+              <span className={cx('g-cell', closed ? 'text-muted' : 'text-ink-2')}>{sign}</span>
+            )}
+            <p className={cx('g-line min-w-0 flex-1', closed && 'text-muted', item.state === 'skipped' && 'line-through')}>
+              {item.time && <span className="mr-1.5 text-sm tabular-nums text-ink-2">{item.time}</span>}
+              <span>{item.text}</span>
+              {item.detail && <span className="ml-1.5 text-sm text-ink-2">{item.detail}</span>}
+              {item.state === 'late' && <span className="ml-1.5 text-sm font-medium text-[var(--critical)]">atrasada</span>}
+              {item.state === 'missed' && <span className="ml-1.5 text-sm text-muted">não feito</span>}
+            </p>
+            <span
+              className={cx('ml-1 self-center rounded px-1 text-[10px] leading-4 font-semibold tracking-wide uppercase', item.source === 'bill' ? 'text-[var(--tone-month)]' : 'text-[var(--series-2)]')}
+              title={`Vem do ${SOURCE_NAME[item.source]}`}
+            >
+              {item.source === 'bill' ? 'cash' : 'fit'}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}

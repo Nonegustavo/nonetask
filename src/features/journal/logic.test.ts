@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../db/types'
-import { bulletSign, futureMonths, indent, isStale, migration, outdent, pageLines, parseQuick, quickText, reviewQueue } from './logic'
+import { bulletSign, futureMonths, indent, isStale, migration, nextType, outdent, pageLines, parseQuick, quickText, reviewQueue, stripTypeSign } from './logic'
 
 let seq = 0
 const entry = (fields: Partial<Entry> = {}): Entry => ({
@@ -180,5 +180,23 @@ describe('quickText', () => {
     for (const line of ['* o 14:30 Dentista', '- Ideia solta', '! Livro novo', 'Comprar pão']) {
       expect(quickText(parseQuick(line)!)).toBe(line)
     }
+  })
+})
+
+describe('the kind picked beside the writing line', () => {
+  it('is the kind of a line without a sign', () => {
+    expect(parseQuick('Dentista', 'event')).toMatchObject({ type: 'event', text: 'Dentista' })
+    expect(parseQuick('- Dentista', 'event')).toMatchObject({ type: 'note', text: 'Dentista' })
+  })
+  it('goes tarefa, evento, nota and back', () => {
+    expect(nextType('task')).toBe('event')
+    expect(nextType('event')).toBe('note')
+    expect(nextType('note')).toBe('task')
+  })
+  it('takes the typed sign of the kind out, keeping the others', () => {
+    expect(stripTypeSign('o 14h Dentista')).toBe('14h Dentista')
+    expect(stripTypeSign('* o Dentista')).toBe('* Dentista')
+    expect(stripTypeSign('Dentista')).toBe('Dentista')
+    expect(stripTypeSign('ok')).toBe('ok')
   })
 })

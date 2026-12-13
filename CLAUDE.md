@@ -18,13 +18,15 @@ Bullet journal pessoal de um usuário só, em português do Brasil, irmão do No
 - **Local-first.** Tudo é gravado no IndexedDB (Dexie, `src/db`) e sincronizado depois. Gravar sempre por `save`, `patch`, `mutate`, `remove` e `restore` de `src/db/repo.ts`, ou pelas funções de `src/features/journal/store.ts`. Apagar é lógico (`deleted: 1`).
 - **Anotações** (`entries`): cada uma vive num dia (`log: 'daily'`, `date`), na lista de um mês (`monthly`, `month`) ou no futuro (`future`, `month`). Filhas apontam para a mãe (`parentId`) na mesma página.
 - **Migrar é copiar:** a cópia nasce aberta na página nova (`originId`, `migratedFromId`, `migrationCount + 1`) e a original fica marcada `migrated` (ou `scheduled` quando vai para o futuro). A lógica pura fica em `src/features/journal/logic.ts`, com testes.
+- **Grade da página:** cada linha tem a altura de um quadrado do pontilhado (`--g`, `src/index.css`), os sinais ocupam um quadrado e o recuo anda um quadrado por nível. Linha nova usa `g-line`/`g-cell` para não sair da grade.
 - **Tabela sincronizada nova:** entra em `SYNCED_TABLES` e ganha uma versão nova do Dexie em `src/db/schema.ts`. O esquema só ganha coisas.
 
 ## Servidor (Supabase)
 
 - A tabela é `task_records`, com a função `push_task_records`. Chaves secretas ficam só nos segredos das funções.
 - SQL novo é um arquivo em `supabase/migrations`, que pode rodar de novo sem estragar, com teste em `supabase/records.test.ts` (pglite) e o passo no README. Aplicar e publicar função são feitos à mão, com o OK do dono.
-- Tokens de conectores de outros apps (OAuth, `client_id`) só leem `task_records`: as regras restritivas do banco barram inserir, mudar e apagar.
+- Tokens de conectores (OAuth, `client_id`) leem `task_records` e só acrescentam anotações abertas (`entries`, `status: 'open'`): as regras restritivas do banco barram o resto, mudar e apagar. O conector do NoneTask é a função `supabase/functions/nonetask-mcp` (lógica em `mcp.ts`, testada pelo vitest; `index.ts` só no Deno).
+- **Outros apps na página do dia:** hábitos e treinos do NoneFit (`records`: `habits`, `habitLogs`, e `taskAgenda`, que o NoneFit publica) e contas do NoneCash (`cash_records`: `bills`, `billPayments`) ficam numa cópia local (`mirror`, `src/features/linked`), puxada a cada sincronização. Marcar um hábito ou pagar uma conta grava na cópia e numa fila (`outbox`), que vai pelo `push_records`/`push_cash_records` com os mesmos ids e formatos que os apps usam. Nunca vira anotação do NoneTask.
 
 ## Android
 

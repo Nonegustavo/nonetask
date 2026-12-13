@@ -4,7 +4,8 @@ Bullet journal pessoal: anotar o dia em listas rápidas, cuidar do mês e guarda
 
 ## Como funciona
 
-- **Hoje:** a página do dia. Cada linha é uma anotação rápida: `. ` ou nada para tarefa, `o ` para evento, `- ` para nota, `* ` para importante, `! ` para ideia, e um horário opcional (`14:30`, `9h`). Tocar no sinal da tarefa marca como feita.
+- **Hoje:** a página do dia, sobre o pontilhado, e deslizando para o lado passa para o dia anterior ou o seguinte. Cada linha é uma anotação rápida: o sinal antes da caixa diz o tipo (tocar troca entre tarefa, evento e nota), ou se digita `. `, `o `, `- `; `* ` para importante, `! ` para ideia, e um horário opcional (`14:30`, `9h`). Tocar no sinal da tarefa marca como feita.
+- **Dos outros apps:** os treinos do dia e os hábitos do NoneFit, e as contas do NoneCash que vencem no dia, aparecem no topo da página. Marcar um hábito ou pagar uma conta ali marca também no app dele, e o que for marcado lá aparece aqui na próxima sincronização. Treinos só se leem (o NoneFit publica a agenda quando é aberto), e conta em débito automático ou no crédito se paga sozinha no NoneCash.
 - **Revisão:** o que ficou aberto em dias ou meses que passaram, e o que estava guardado para este mês, aparece um de cada vez: já fiz, não vale mais, ou levar para hoje, amanhã, este mês ou um mês à frente. Levar uma tarefa copia ela para a página nova e marca a antiga com `>` (ou `<` quando vai para o futuro). Tarefa levada muitas vezes ganha uma marca de adiada.
 - **Mês:** o calendário do mês com os eventos de cada dia e a lista de tarefas do mês.
 - **Futuro:** os próximos 12 meses, para guardar o que é para depois.
@@ -29,7 +30,7 @@ O app abre em http://localhost:5173.
 
 O NoneTask usa o projeto do Supabase do NoneFit, com a mesma conta. Os dados ficam na tabela `task_records`, separada das do NoneFit e do NoneCash.
 
-1. No Supabase, abra **SQL Editor**, cole o conteúdo de [`supabase/migrations/20261213000000_task_records.sql`](supabase/migrations/20261213000000_task_records.sql) e rode. Ele cria a tabela, as regras (cada usuário só vê os próprios registros, e os conectores dos outros apps só leem) e a função de envio. Pode ser rodado de novo sem estragar nada.
+1. No Supabase, abra **SQL Editor**, cole o conteúdo de [`supabase/migrations/20261213000000_task_records.sql`](supabase/migrations/20261213000000_task_records.sql) e rode. Ele cria a tabela, as regras (cada usuário só vê os próprios registros, e os conectores do Claude só leem) e a função de envio. Pode ser rodado de novo sem estragar nada.
 2. Crie o arquivo `.env.local` na raiz (modelo em [`.env.example`](.env.example)) com a URL do projeto e a **publishable key**, as mesmas do NoneFit:
 
    ```
@@ -40,6 +41,22 @@ O NoneTask usa o projeto do Supabase do NoneFit, com a mesma conta. Os dados fic
 3. Abra **Ajustes** e entre com a mesma conta do NoneFit.
 
 A publishable key pode ficar dentro do app: quem protege os dados é o login e as regras do banco.
+
+## Conector do Claude
+
+O Claude lê as páginas (dias, mês, futuro e reflexões) e anota tarefas, eventos e notas, num dia, no mês ou num mês à frente, pela função [`supabase/functions/nonetask-mcp`](supabase/functions/nonetask-mcp/mcp.ts). Ela entra com o OAuth do próprio Supabase e usa o token do usuário: as regras do banco deixam o Claude ler tudo e só acrescentar anotações abertas, sem mudar nem apagar nada.
+
+1. No **SQL Editor** do Supabase, rode [`supabase/migrations/20261214000000_claude_adds_bullets.sql`](supabase/migrations/20261214000000_claude_adds_bullets.sql) (pode rodar de novo).
+2. Publique a função (o id do projeto é o `xxxx` de `https://xxxx.supabase.co`):
+
+   ```bash
+   npx supabase login
+   npx supabase functions deploy nonetask-mcp --remote=xxxx --no-verify-jwt --use-api
+   ```
+
+3. No Claude, em **Configurações → Conectores → Adicionar conector personalizado**, use `https://xxxx.supabase.co/functions/v1/nonetask-mcp`.
+
+A tela de autorização é a do NoneFit: ao conectar, a aprovação abre no NoneFit.
 
 ## Site (GitHub Pages)
 
@@ -60,4 +77,4 @@ Depois disso, mudanças só no código web chegam ao celular sozinhas pelo site.
 
 ## Ainda por vir
 
-Widget do dia no Android, lembretes no horário da anotação, rotinas, coleções (listas soltas) e o conector do Claude.
+Widget do dia no Android, lembretes no horário da anotação, rotinas e coleções (listas soltas).

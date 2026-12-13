@@ -118,17 +118,32 @@ describe('task_records migration', () => {
   })
 })
 
-describe('another app (the Claude connector of NoneFit or NoneCash)', () => {
+describe('another app (a Claude connector: NoneTask’s, NoneFit’s or NoneCash’s)', () => {
   it('reads all of the user’s own records, and only theirs', async () => {
     await push(USER_A, [{ collection: 'reflections', id: 'day:2026-12-13', data: {}, updated_at: 1, deleted: false }])
     const rows = await records(USER_A, CLAUDE)
     expect(rows.map((r) => r.collection).sort()).toEqual(['entries', 'reflections'])
   })
 
-  it('adds, changes and deletes nothing', async () => {
-    await expect(
-      asUser(USER_A, `insert into public.task_records (collection, id, data, updated_at) values ('entries', 'e2', '{}', 1)`, [], CLAUDE),
-    ).rejects.toThrow()
+  it('adds an open bullet, and nothing else', async () => {
+    const insert = (collection: string, id: string, data: object, deleted = false) =>
+      asUser(
+        USER_A,
+        `insert into public.task_records (collection, id, data, updated_at, deleted) values ($1, $2, $3::jsonb, 1, $4)`,
+        [collection, id, JSON.stringify(data), deleted],
+        CLAUDE,
+      )
+    await insert('entries', 'claude-1', { text: 'ligar para o banco', status: 'open' })
+    expect((await records(USER_A)).find((r) => r.id === 'claude-1')).toMatchObject({ collection: 'entries', deleted: false })
+    await expect(insert('entries', 'claude-2', { text: 'feita', status: 'done' })).rejects.toThrow()
+    await expect(insert('entries', 'claude-3', { text: 'apagada', status: 'open' }, true)).rejects.toThrow()
+    await expect(insert('reflections', 'day:2026-12-14', { text: 'oi' })).rejects.toThrow()
+    await expect(insert('settings', 'settings', { status: 'open' })).rejects.toThrow()
+    // A bullet that is there already isn't replaced.
+    await expect(insert('entries', 'e1', { text: 'por cima', status: 'open' })).rejects.toThrow()
+  })
+
+  it('changes and deletes nothing', async () => {
     // A push of a newer version of a record that exists is an update: refused.
     await expect(push(USER_A, [bullet('mudado', 9999)], CLAUDE)).rejects.toThrow()
     await asUser(USER_A, `update public.task_records set deleted = false where id = 'e1'`, [], CLAUDE)

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { onLocalChange } from '../db/events'
 import { db, PULL_CURSOR } from '../db/schema'
+import { clearMirror, syncLinked } from '../features/linked/sync'
 import { syncOnce } from './engine'
 import { describeSyncError } from './errors'
 import { supabase, supabaseRemote } from './supabase'
@@ -71,6 +72,8 @@ export async function syncNow(): Promise<void> {
   setState({ phase: 'syncing', error: undefined, errorDetail: undefined })
   try {
     await syncOnce(db, supabaseRemote(supabase))
+    // NoneFit's and NoneCash's rows for the day's page, and what was checked off here for them.
+    await syncLinked(supabase)
     const now = Date.now()
     await db.meta.put({ key: LAST_OK_KEY, value: now }).catch(() => undefined)
     setState({ phase: 'idle', lastSyncAt: now, lastOkAt: now })
@@ -155,6 +158,7 @@ export async function signOut(): Promise<void> {
   await client.auth.signOut({ scope: 'local' })
   // Local data stays; the next login pulls everything again from the start.
   await db.meta.delete(PULL_CURSOR)
+  await clearMirror()
   setState({
     phase: 'idle',
     expired: false,

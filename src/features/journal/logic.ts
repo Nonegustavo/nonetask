@@ -32,12 +32,12 @@ const TIME = /^(\d{1,2})(?::(\d{2})|h(\d{2})?)(?=\s|$)/i
 
 /**
  * Reads a line of rapid logging: signs at the start (". " tarefa, "o " evento, "- " nota, "* " prioridade,
- * "! " inspiração), then an optional time ("14:30", "9h", "9h30"), then the text. Without a sign, it's a
- * task. Each sign is followed by a space, so "-5 kg" or "ok" stay plain text.
+ * "! " inspiração), then an optional time ("14:30", "9h", "9h30"), then the text. Without a sign, it's
+ * `defaultType` (the kind picked beside the field; a task unless said otherwise). Each sign is followed by a space, so "-5 kg" or "ok" stay plain text.
  */
-export function parseQuick(input: string): QuickEntry | undefined {
+export function parseQuick(input: string, defaultType: EntryType = 'task'): QuickEntry | undefined {
   let rest = input.trim()
-  const entry: QuickEntry = { type: 'task', text: '' }
+  const entry: QuickEntry = { type: defaultType, text: '' }
   let typed = false
   for (;;) {
     const sign = SIGNS[rest[0]]
@@ -60,6 +60,27 @@ export function parseQuick(input: string): QuickEntry | undefined {
   }
   entry.text = rest
   return entry.text ? entry : undefined
+}
+
+/** The order the kind beside the writing line goes through, one tap at a time. */
+export const TYPE_CYCLE: EntryType[] = ['task', 'event', 'note']
+
+export const nextType = (type: EntryType): EntryType => TYPE_CYCLE[(TYPE_CYCLE.indexOf(type) + 1) % TYPE_CYCLE.length]
+
+/**
+ * The line without the sign of its kind ("o 14h Dentista" → "14h Dentista"), keeping * and !: picking
+ * the kind beside the field replaces the one typed.
+ */
+export function stripTypeSign(input: string): string {
+  let rest = input.trimStart()
+  let kept = ''
+  for (;;) {
+    const sign = SIGNS[rest[0]]
+    if (!sign || (rest.length > 1 && !/\s/.test(rest[1]))) return input
+    if (sign.type) return kept + rest.slice(1).trimStart()
+    kept += `${rest[0]} `
+    rest = rest.slice(1).trimStart()
+  }
 }
 
 /** The sign drawn in front of a bullet. */

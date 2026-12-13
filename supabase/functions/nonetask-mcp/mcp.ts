@@ -1,0 +1,505 @@
+// The NoneTask connector's side of MCP: Streamable HTTP with plain JSON answers and no sessions, behind
+// OAuth (Supabase Auth's OAuth 2.1 server, the same project as NoneFit and NoneCash). The Supabase calls
+// come in as `Backend`, so the tests run all of this without Deno or the network. Claude reads the pages
+// of the journal (the days, the month's list, the future log and the reviews) and adds bullets, as new
+// records only: the database's rules (supabase/migrations/20261214000000_claude_adds_bullets.sql) let its
+// token do nothing else.
+import { dayIn, dayText, isClock, isDayKey, shiftDay } from './dates.ts'
+
+/** The newest MCP version first; an `initialize` asking for another one gets the first. */
+export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
+
+/** What Claude asks Supabase Auth for. Scopes don't limit the database (the RLS does): one it accepts. */
+export const SCOPE = 'email'
+
+export interface McpConfig {
+  /** The connector's address, as added in Claude: https://<ref>.supabase.co/functions/v1/nonetask-mcp */
+  resource: string
+  /** Supabase Auth's issuer: https://<ref>.supabase.co/auth/v1 */
+  authorizationServer: string
+}
+
+export const configFor = (supabaseUrl: string): McpConfig => {
+  const base = supabaseUrl.replace(/\/+$/, '')
+  return { resource: `${base}/functions/v1/nonetask-mcp`, authorizationServer: `${base}/auth/v1` }
+}
+
+/** A record as the app keeps it: its id and its data. */
+export interface Row<T = Record<string, unknown>> {
+  id: string
+  data: T
+}
+
+/** Records of one collection, not deleted. */
+export interface RecordQuery {
+  collection: 'entries' | 'reflections'
+  /** Bullets of one log only: daily, monthly or future. */
+  log?: 'daily' | 'monthly' | 'future'
+  /** Bullets of the days `from`–`to` (data.date). */
+  from?: string
+  to?: string
+  /** Bullets of these months (data.month). */
+  months?: string[]
+  /** Bullets of this month and the ones after it. */
+  fromMonth?: string
+  ids?: string[]
+  offset: number
+  limit: number
+}
+
+export interface NewRecord {
+  collection: 'entries'
+  id: string
+  data: Record<string, unknown>
+}
+
+/** The project's API, called with the user's own token. */
+export interface Backend {
+  /** The user the token belongs to; undefined when Supabase Auth refuses it. Throws when Auth can't be reached. */
+  user(token: string): Promise<{ id: string } | undefined>
+  records(token: string, query: RecordQuery): Promise<Row[]>
+  /** Adds the records as new ones; false when their ids are there already (the same call twice). */
+  add(token: string, records: NewRecord[], updatedAt: number): Promise<boolean>
+}
+
+/** The database refused a write by its rules: the connector's SQL isn't applied yet. */
+export class RefusedWrite extends Error {}
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, content-type, accept, mcp-protocol-version, mcp-session-id, last-event-id',
+  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+  'Access-Control-Expose-Headers': 'www-authenticate, mcp-session-id',
+}
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json', ...headers } })
+
+const metadataUrl = (config: McpConfig) => `${config.resource}/.well-known/oauth-protected-resource`
+
+/** RFC 9728: where Claude learns which authorization server signs it in. */
+export const protectedResource = (config: McpConfig) => ({
+  resource: config.resource,
+  authorization_servers: [config.authorizationServer],
+  scopes_supported: [SCOPE],
+  bearer_methods_supported: ['header'],
+  resource_name: 'NoneTask',
+})
+
+function unauthorized(config: McpConfig, invalid: boolean): Response {
+  const challenge = [
+    ...(invalid ? ['error="invalid_token"', 'error_description="O acesso venceu ou foi revogado."'] : []),
+    `resource_metadata="${metadataUrl(config)}"`,
+    `scope="${SCOPE}"`,
+  ]
+  return json(
+    { error: invalid ? 'invalid_token' : 'unauthorized', error_description: 'Entre com a sua conta do NoneTask.' },
+    401,
+    { 'WWW-Authenticate': `Bearer ${challenge.join(', ')}` },
+  )
+}
+
+const bearer = (req: Request): string | undefined => /^Bearer\s+(\S+)\s*$/i.exec(req.headers.get('Authorization') ?? '')?.[1]
+
+interface ToolResult {
+  content: { type: 'text'; text: string }[]
+  isError?: boolean
+}
+
+const toolError = (text: string): ToolResult => ({ content: [{ type: 'text', text }], isError: true })
+const toolText = (...texts: string[]): ToolResult => ({ content: texts.map((text) => ({ type: 'text' as const, text })) })
+
+const RETRY = 'Não foi possível ler os dados no servidor do app. Tente de novo em instantes.'
+
+const MONTH_PATTERN = '^\\d{4}-(0[1-9]|1[0-2])$'
+const DAY_PATTERN = '^\\d{4}-\\d{2}-\\d{2}$'
+const CLOCK_PATTERN = '^([01]\\d|2[0-3]):[0-5]\\d$'
+
+export const isMonthKey = (value: string): boolean => /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
+
+/** `month` moved by `months` (back when negative). */
+export function shiftMonth(month: string, months: number): string {
+  const [year, m] = month.split('-').map(Number)
+  const index = year * 12 + (m - 1) + months
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`
+}
+
+const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']
+
+/** "dezembro de 2026" */
+export const monthLabel = (month: string): string => `${MONTHS[Number(month.slice(5, 7)) - 1]} de ${month.slice(0, 4)}`
+
+/** "domingo, 13/12/2026" */
+export const dayLabel = (day: string): string => `${WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCDay()]}, ${dayText(day)}`
+
+// --- Reading the pages -----------------------------------------------------------------------------
+
+/** A bullet as the app keeps it (src/db/types.ts, Entry). */
+export interface EntryData {
+  type?: string
+  text?: string
+  log?: string
+  date?: string
+  month?: string
+  status?: string
+  priority?: boolean
+  inspiration?: boolean
+  time?: string
+  parentId?: string
+  order?: number
+  migrationCount?: number
+}
+
+const SIGNS: Record<string, string> = { done: '×', migrated: '>', scheduled: '<' }
+
+/** One bullet as a line of the page: its sign, its marks, its time and text, and what became of it. */
+export function bulletLine(entry: Row<EntryData>, depth: number): string {
+  const { data } = entry
+  const sign = data.type === 'event' ? '○' : data.type === 'note' ? '–' : (SIGNS[data.status ?? ''] ?? '•')
+  const marks = `${data.priority ? '*' : ''}${data.inspiration ? '!' : ''}`
+  const status =
+    data.type !== 'task'
+      ? ''
+      : data.status === 'done'
+        ? ' (feita)'
+        : data.status === 'migrated'
+          ? ' (migrada)'
+          : data.status === 'scheduled'
+            ? ' (agendada para um mês à frente)'
+            : data.status === 'cancelled'
+              ? ' (cancelada)'
+              : ''
+  const carried = data.type === 'task' && data.status === 'open' && (data.migrationCount ?? 0) > 0 ? ` (migrada ${data.migrationCount}×)` : ''
+  return `${'  '.repeat(depth)}${sign} ${marks ? `${marks} ` : ''}${data.time ? `${data.time} ` : ''}${data.text ?? ''}${status}${carried}`
+}
+
+/** A page's bullets in the app's order: each one after its parent, children in their order. */
+export function pageText(entries: Row<EntryData>[]): string[] {
+  const ids = new Set(entries.map((e) => e.id))
+  const byOrder = (a: Row<EntryData>, b: Row<EntryData>) => (a.data.order ?? 0) - (b.data.order ?? 0) || a.id.localeCompare(b.id)
+  const children = new Map<string | undefined, Row<EntryData>[]>()
+  for (const entry of entries) {
+    const parent = entry.data.parentId && ids.has(entry.data.parentId) ? entry.data.parentId : undefined
+    children.set(parent, [...(children.get(parent) ?? []), entry])
+  }
+  const lines: string[] = []
+  const walk = (parent: string | undefined, depth: number) => {
+    for (const entry of [...(children.get(parent) ?? [])].sort(byOrder)) {
+      lines.push(bulletLine(entry, depth))
+      if (depth < 20) walk(entry.id, depth + 1)
+    }
+  }
+  walk(undefined, 0)
+  return lines
+}
+
+/** The most days one answer brings, and the most text. */
+export const MAX_DAYS = 62
+export const PAGE_CHARS = 50_000
+const CHUNK = 500
+
+async function all(token: string, backend: Backend, query: Omit<RecordQuery, 'offset' | 'limit'>): Promise<Row[]> {
+  const rows: Row[] = []
+  for (let offset = 0; ; offset += CHUNK) {
+    const page = await backend.records(token, { ...query, offset, limit: CHUNK })
+    rows.push(...page)
+    if (page.length < CHUNK) return rows
+  }
+}
+
+export const READ_TOOL = {
+  name: 'ler_paginas',
+  title: 'Ler páginas',
+  description:
+    'Lê o bullet journal do usuário no app NoneTask: as páginas dos dias (o que anotou, as tarefas e o que foi feito), a lista de tarefas do mês, o registro futuro (o que guardou para os meses à frente) e as reflexões de cada dia e mês. Sinais: • tarefa, × feita, > migrada, < agendada para um mês à frente, ○ evento, – nota; * prioridade, ! ideia. Recuo = item dentro do de cima. Os treinos, hábitos e contas que o app mostra vêm do NoneFit e do NoneCash e não estão aqui.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      de: { type: 'string', pattern: DAY_PATTERN, description: 'O primeiro dia, AAAA-MM-DD. Sem ele, hoje no horário de Brasília.' },
+      ate: { type: 'string', pattern: DAY_PATTERN, description: `O último dia, AAAA-MM-DD, até ${MAX_DAYS} dias depois de "de". Sem ele, o mesmo dia de "de".` },
+      mes: { type: 'boolean', default: true, description: 'Trazer também a lista de tarefas dos meses do período.' },
+      futuro: { type: 'boolean', default: false, description: 'Trazer também o registro futuro, do mês atual em diante.' },
+    },
+    additionalProperties: false,
+  },
+  annotations: { title: 'Ler páginas', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+}
+
+export async function readPages(args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> {
+  const input = (args ?? {}) as Record<string, unknown>
+  for (const value of [input.de, input.ate]) {
+    if (value !== undefined && (typeof value !== 'string' || !isDayKey(value))) return toolError('As datas vão no formato AAAA-MM-DD, como 2026-12-14.')
+  }
+  for (const value of [input.mes, input.futuro]) {
+    if (value !== undefined && typeof value !== 'boolean') return toolError('mes e futuro são true ou false.')
+  }
+  const today = dayIn(now)
+  const from = (input.de as string | undefined) ?? (input.ate as string | undefined) ?? today
+  const to = (input.ate as string | undefined) ?? from
+  if (from > to) return toolError(`O período começa (${dayText(from)}) depois de acabar (${dayText(to)}).`)
+  if (shiftDay(from, MAX_DAYS - 1) < to) return toolError(`São no máximo ${MAX_DAYS} dias por vez; peça o resto em outra chamada.`)
+  const withMonth = input.mes !== false
+  const withFuture = input.futuro === true
+
+  const days: string[] = []
+  for (let day = from; day <= to; day = shiftDay(day, 1)) days.push(day)
+  const months = [...new Set(days.map((day) => day.slice(0, 7)))]
+  const current = today.slice(0, 7)
+
+  let daily: Row[], monthly: Row[], future: Row[], reflections: Row[]
+  try {
+    ;[daily, monthly, future, reflections] = await Promise.all([
+      all(token, backend, { collection: 'entries', log: 'daily', from, to }),
+      withMonth ? all(token, backend, { collection: 'entries', log: 'monthly', months }) : Promise.resolve([]),
+      withFuture ? all(token, backend, { collection: 'entries', log: 'future', fromMonth: current }) : Promise.resolve([]),
+      all(token, backend, { collection: 'reflections', ids: [...days.map((day) => `day:${day}`), ...(withMonth ? months.map((month) => `month:${month}`) : [])] }),
+    ])
+  } catch (error) {
+    console.error('nonetask-mcp: read failed', error instanceof Error ? error.message : error)
+    return toolError(RETRY)
+  }
+
+  const reflection = (id: string) => {
+    const text = String(reflections.find((row) => row.id === id)?.data.text ?? '').trim()
+    return text ? [`Reflexão: ${text}`] : []
+  }
+  const sections: string[][] = []
+  for (const day of days) {
+    const entries = daily.filter((row) => row.data.date === day) as Row<EntryData>[]
+    const lines = [...pageText(entries), ...reflection(`day:${day}`)]
+    sections.push([`## ${dayLabel(day)}${day === today ? ' (hoje)' : ''}`, ...(lines.length ? lines : ['(página em branco)'])])
+  }
+  if (withMonth) {
+    for (const month of months) {
+      const entries = monthly.filter((row) => row.data.month === month) as Row<EntryData>[]
+      const lines = [...pageText(entries), ...reflection(`month:${month}`)]
+      sections.push([`## Mês de ${monthLabel(month)}`, ...(lines.length ? lines : ['(nenhuma tarefa do mês)'])])
+    }
+  }
+  if (withFuture) {
+    const ahead = [...new Set(future.map((row) => String(row.data.month ?? '')))].filter(isMonthKey).sort()
+    sections.push([
+      '## Registro futuro',
+      ...(ahead.length
+        ? ahead.flatMap((month) => [`${monthLabel(month)}:`, ...pageText(future.filter((row) => row.data.month === month) as Row<EntryData>[]).map((line) => `  ${line}`)])
+        : ['(nada guardado para os meses à frente)']),
+    ])
+  }
+
+  const lead = `NoneTask, ${from === to ? dayText(from) : `de ${dayText(from)} a ${dayText(to)}`}. Hoje é ${dayLabel(today)} no horário de Brasília.`
+  let text = [lead, ...sections.map((section) => section.join('\n'))].join('\n\n')
+  if (text.length > PAGE_CHARS) text = `${text.slice(0, PAGE_CHARS)}\n\n(Resposta cortada: peça um período menor.)`
+  return toolText(text)
+}
+
+// --- Adding a bullet -------------------------------------------------------------------------------
+
+const TYPES: Record<string, string> = { tarefa: 'task', evento: 'event', nota: 'note' }
+const TYPE_NAMES: Record<string, string> = { task: 'Tarefa', event: 'Evento', note: 'Nota' }
+export const MAX_DAYS_BACK = 31
+export const MAX_DAYS_AHEAD = 366
+export const MAX_MONTHS_AHEAD = 24
+
+export const ADD_TOOL = {
+  name: 'criar_registro',
+  title: 'Criar ou agendar no NoneTask',
+  description:
+    'Anota uma tarefa, um evento ou uma nota no bullet journal do usuário (app NoneTask), como a anotação rápida do app: na página de um dia, na lista de tarefas do mês atual, ou guardada para um mês à frente (registro futuro). Use quando ele pedir para anotar, lembrar, agendar ou planejar algo. Sem dia nem mês, vai para a página de hoje. Depois, conte onde ficou. Concluir, editar, migrar ou apagar é no app.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      texto: { type: 'string', minLength: 1, maxLength: 300, description: 'O que anotar, curto, como numa lista: "Ligar para o banco".' },
+      tipo: { type: 'string', enum: Object.keys(TYPES), default: 'tarefa', description: 'tarefa (•), evento (○) ou nota (–).' },
+      dia: { type: 'string', pattern: DAY_PATTERN, description: `O dia, AAAA-MM-DD, para pôr na página desse dia. De ${MAX_DAYS_BACK} dias atrás até ${MAX_DAYS_AHEAD} à frente.` },
+      mes: {
+        type: 'string',
+        pattern: MONTH_PATTERN,
+        description: `Sem dia: o mês, AAAA-MM. O mês atual põe na lista de tarefas do mês; um mês à frente (até ${MAX_MONTHS_AHEAD}), no registro futuro.`,
+      },
+      hora: { type: 'string', pattern: CLOCK_PATTERN, description: 'A hora, HH:MM, de um evento ou de uma tarefa com horário.' },
+      prioridade: { type: 'boolean', default: false, description: 'Marca com * (importante).' },
+    },
+    required: ['texto'],
+    additionalProperties: false,
+  },
+  annotations: { title: 'Criar ou agendar no NoneTask', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+}
+
+/** An id from the call itself, so the same call sent twice finds its bullet there and adds nothing. */
+async function idOf(parts: unknown[]): Promise<string> {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(parts))))
+  return `claude-${[...bytes.slice(0, 12)].map((b) => b.toString(16).padStart(2, '0')).join('')}`
+}
+
+export async function addBullet(args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> {
+  const input = (args ?? {}) as Record<string, unknown>
+  const text = typeof input.texto === 'string' ? input.texto.replace(/\s+/g, ' ').trim() : ''
+  if (!text || text.length > 300) return toolError('O texto vai como texto, de 1 a 300 letras.')
+  const typeName = input.tipo ?? 'tarefa'
+  if (typeof typeName !== 'string' || !TYPES[typeName]) return toolError(`O tipo é um destes: ${Object.keys(TYPES).join(', ')}.`)
+  const type = TYPES[typeName]
+  if (input.hora !== undefined && (typeof input.hora !== 'string' || !isClock(input.hora))) return toolError('A hora vai no formato HH:MM, como 07:30.')
+  if (input.prioridade !== undefined && typeof input.prioridade !== 'boolean') return toolError('prioridade é true ou false.')
+  if (input.dia !== undefined && input.mes !== undefined) return toolError('Diga o dia ou o mês, não os dois.')
+
+  const today = dayIn(now)
+  const current = today.slice(0, 7)
+  let place: { log: 'daily'; date: string } | { log: 'monthly' | 'future'; month: string }
+  if (input.mes !== undefined) {
+    const month = input.mes
+    if (typeof month !== 'string' || !isMonthKey(month)) return toolError('O mês vai no formato AAAA-MM, como 2027-01.')
+    if (month < current) return toolError(`${monthLabel(month)} já passou. Para um dia que passou, use dia.`)
+    if (month > shiftMonth(current, MAX_MONTHS_AHEAD)) return toolError(`Só dá para guardar até ${MAX_MONTHS_AHEAD} meses à frente.`)
+    place = { log: month === current ? 'monthly' : 'future', month }
+  } else {
+    const day = input.dia ?? today
+    if (typeof day !== 'string' || !isDayKey(day)) return toolError('O dia vai no formato AAAA-MM-DD, como 2026-12-14.')
+    if (day < shiftDay(today, -MAX_DAYS_BACK)) return toolError(`Só dá para anotar até ${MAX_DAYS_BACK} dias atrás; o resto vai pelo app.`)
+    if (day > shiftDay(today, MAX_DAYS_AHEAD)) return toolError(`Só dá para anotar até ${MAX_DAYS_AHEAD} dias à frente; para depois, use o mês.`)
+    place = { log: 'daily', date: day }
+  }
+
+  // At the end of the page, after its last bullet, as the app adds one.
+  let siblings: Row[]
+  try {
+    siblings =
+      place.log === 'daily'
+        ? await all(token, backend, { collection: 'entries', log: 'daily', from: place.date, to: place.date })
+        : await all(token, backend, { collection: 'entries', log: place.log, months: [place.month] })
+  } catch (error) {
+    console.error('nonetask-mcp: read before add failed', error instanceof Error ? error.message : error)
+    return toolError(RETRY)
+  }
+  const top = siblings.filter((row) => !row.data.parentId)
+  const order = top.reduce((max, row) => Math.max(max, Number(row.data.order) || 0), -1) + 1
+
+  const priority = input.prioridade === true
+  const time = input.hora as string | undefined
+  const id = await idOf([place, type, text, time, priority])
+  const data: Record<string, unknown> = {
+    type,
+    text,
+    ...place,
+    status: 'open',
+    order,
+    migrationCount: 0,
+    ...(priority && { priority: true }),
+    ...(time && { time }),
+  }
+
+  let fresh: boolean
+  try {
+    fresh = await backend.add(token, [{ collection: 'entries', id, data }], now.getTime())
+  } catch (error) {
+    console.error('nonetask-mcp: write failed', error instanceof Error ? error.message : error)
+    if (error instanceof RefusedWrite) return toolError('O servidor do app não deixou anotar: falta aplicar no Supabase o SQL do conector do NoneTask (veja o README do app).')
+    return toolError('Não foi possível anotar no servidor do app. Tente de novo em instantes: o que já tiver sido gravado não se repete.')
+  }
+  const where =
+    place.log === 'daily'
+      ? `na página de ${dayLabel(place.date)}${place.date === today ? ' (hoje)' : ''}`
+      : place.log === 'monthly'
+        ? `na lista de tarefas de ${monthLabel(place.month)}`
+        : `no registro futuro, em ${monthLabel(place.month)}`
+  const what = `${TYPE_NAMES[type]} "${text}"${time ? ` às ${time}` : ''}${priority ? ', com prioridade' : ''}, ${where}`
+  return toolText(fresh ? `Anotado: ${what}. Aparece no app na próxima sincronização.` : `Já estava anotado: ${what}. Nada foi repetido.`)
+}
+
+const TOOLS = [READ_TOOL, ADD_TOOL]
+
+const RUNS: Record<string, (args: unknown, token: string, backend: Backend, now: Date) => Promise<ToolResult>> = {
+  [READ_TOOL.name]: readPages,
+  [ADD_TOOL.name]: addBullet,
+}
+
+// --- JSON-RPC --------------------------------------------------------------------------------------
+
+type Id = string | number | null
+
+interface Message {
+  jsonrpc?: unknown
+  id?: unknown
+  method?: unknown
+  params?: unknown
+}
+
+const rpcError = (id: Id, code: number, message: string) => ({ jsonrpc: '2.0', id, error: { code, message } })
+const rpcResult = (id: Id, result: unknown) => ({ jsonrpc: '2.0', id, result })
+
+export const INSTRUCTIONS =
+  'Dados do NoneTask, o bullet journal pessoal do usuário: as páginas dos dias, a lista de tarefas do mês e o registro futuro. Para saber o que ele tem para fazer, o que anotou ou fez num dia, leia com ler_paginas. Quando ele pedir para anotar, lembrar, agendar ou planejar algo no NoneTask, use criar_registro.'
+
+async function answer(message: Message, token: string, backend: Backend, now: Date): Promise<object | undefined> {
+  const isRequest = typeof message.id === 'string' || typeof message.id === 'number'
+  if (message.jsonrpc !== '2.0' || (typeof message.method !== 'string' && !isRequest)) return rpcError(isRequest ? (message.id as Id) : null, -32600, 'Invalid Request')
+  if (typeof message.method !== 'string' || !isRequest) return undefined
+  const id = message.id as Id
+  const params = (message.params ?? {}) as Record<string, unknown>
+  switch (message.method) {
+    case 'initialize': {
+      const asked = params.protocolVersion
+      return rpcResult(id, {
+        protocolVersion: typeof asked === 'string' && PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'nonetask', title: 'NoneTask', version: '1.0.0' },
+        instructions: INSTRUCTIONS,
+      })
+    }
+    case 'ping':
+      return rpcResult(id, {})
+    case 'tools/list':
+      return rpcResult(id, { tools: TOOLS })
+    case 'tools/call': {
+      const run = typeof params.name === 'string' && Object.prototype.hasOwnProperty.call(RUNS, params.name) ? RUNS[params.name] : undefined
+      if (!run) return rpcError(id, -32602, `Unknown tool: ${String(params.name)}`)
+      return rpcResult(id, await run(params.arguments, token, backend, now))
+    }
+    case 'resources/list':
+      return rpcResult(id, { resources: [] })
+    case 'resources/templates/list':
+      return rpcResult(id, { resourceTemplates: [] })
+    case 'prompts/list':
+      return rpcResult(id, { prompts: [] })
+    default:
+      return rpcError(id, -32601, `Method not found: ${message.method}`)
+  }
+}
+
+/** The function's whole HTTP side: the resource metadata, the sign-in check and the MCP endpoint. */
+export async function handle(req: Request, config: McpConfig, backend: Backend, now: () => Date = () => new Date()): Promise<Response> {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
+  const { pathname } = new URL(req.url)
+  if (pathname.includes('/.well-known/oauth-protected-resource')) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return json({ error: 'Use GET.' }, 405, { Allow: 'GET, OPTIONS' })
+    return json(protectedResource(config))
+  }
+  const token = bearer(req)
+  if (!token) return unauthorized(config, false)
+  let user: { id: string } | undefined
+  try {
+    user = await backend.user(token)
+  } catch (error) {
+    console.error('nonetask-mcp: auth check failed', error instanceof Error ? error.message : error)
+    return json({ error: 'Não foi possível conferir o login no Supabase.' }, 503)
+  }
+  if (!user) return unauthorized(config, true)
+  if (req.method !== 'POST') return json({ error: 'Use POST.' }, 405, { Allow: 'POST, OPTIONS' })
+  const version = req.headers.get('MCP-Protocol-Version')
+  if (version && !PROTOCOL_VERSIONS.includes(version)) return json(rpcError(null, -32600, `Unsupported MCP-Protocol-Version: ${version}`), 400)
+  let body: unknown
+  try {
+    body = await req.json()
+  } catch {
+    return json(rpcError(null, -32700, 'Parse error'), 400)
+  }
+  const at = now()
+  if (Array.isArray(body)) {
+    if (body.length === 0) return json(rpcError(null, -32600, 'Invalid Request'), 400)
+    const answers = (await Promise.all(body.map((m) => answer(m as Message, token, backend, at)))).filter((a) => a !== undefined)
+    return answers.length > 0 ? json(answers) : new Response(null, { status: 202, headers: CORS })
+  }
+  if (typeof body !== 'object' || body === null) return json(rpcError(null, -32600, 'Invalid Request'), 400)
+  const result = await answer(body as Message, token, backend, at)
+  return result ? json(result) : new Response(null, { status: 202, headers: CORS })
+}

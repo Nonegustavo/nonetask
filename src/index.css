@@ -243,9 +243,45 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* The journal's page: the dot grid of the paper notebook, drawn by the browser (no image). */
-.dot-grid {
+/* The journal's page: a sheet of the dot-grid notebook. Every line of it is one row of the grid
+   (--g tall), the dots fall on the corners of the squares, and the page's padding is one square, so
+   the first line starts on a dot. A bullet's sign fills one square, a level of indent is one square
+   more, and the text starts on the next dot. */
+:root {
+  --g: 28px;
+  --paper: #fdfcf8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1a1a19;
+  }
+}
+
+.paper {
+  position: relative;
+  padding: var(--g);
+  border-radius: 6px;
+  background-color: var(--paper);
   background-image: radial-gradient(circle, var(--dot) 1.2px, transparent 1.4px);
-  background-size: 22px 22px;
-  background-position: 11px 11px;
+  background-size: var(--g) var(--g);
+  /* The gradient draws its dot in the middle of each square: half a square back puts it on the corner. */
+  background-position: calc(var(--g) / -2) calc(var(--g) / -2);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 6px 24px -12px rgb(0 0 0 / 0.18);
+  border: 1px solid var(--line);
+  /* The border shouldn't push the grid off the page's own squares. */
+  background-origin: padding-box;
+  background-clip: padding-box;
+}
+
+/* One line of the page: a row of squares, as tall as the text's line, and wrapped text keeps to the rows. */
+.g-line {
+  min-height: var(--g);
+  line-height: var(--g);
+}
+.g-cell {
+  width: var(--g);
+  height: var(--g);
+  flex-shrink: 0;
 }

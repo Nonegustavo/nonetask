@@ -1,16 +1,22 @@
 import { ChevronLeft, ChevronRight, NotebookPen } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { Button, Card, IconButton, Page } from '../../components/ui'
+import { DayPager } from '../../components/DayPager'
+import { Button, IconButton, Page } from '../../components/ui'
 import { usePage } from '../../db/hooks'
-import { formatDay, relativeDay, shiftDay } from '../../lib/dates'
+import { formatDay, relativeDay, shiftDay, type DayKey } from '../../lib/dates'
 import { useToday } from '../../lib/useToday'
+import { LinkedLines } from '../linked/LinkedLines'
 import { Bullets } from './Bullets'
 import type { JournalPage } from './logic'
 import { QuickAdd } from './QuickAdd'
 import { ReflectionCard } from './Reflection'
 
-/** The day's page: what's to do, what happens and what's worth noting, written fast. */
+/**
+ * The day's page, as a sheet of the dot-grid notebook: the date at the top, what the other apps bring
+ * for the day (workouts, habits, bills), the bullets written, the next empty line to write on, and the
+ * day's reflection at the bottom. Swiping sideways turns the page to the day before or after.
+ */
 export default function TodayPage() {
   const today = useToday()
   const [params] = useSearchParams()
@@ -18,38 +24,59 @@ export default function TodayPage() {
   const quickNote = params.get('anotar') === '1'
   const [picked, setPicked] = useState<string>()
   const day = picked ?? today
-  const page: JournalPage = { log: 'daily', date: day }
-  const entries = usePage(page)
+  const turn = useCallback((next: DayKey) => setPicked(next === today ? undefined : next), [today])
+  const drawDay = useCallback(
+    (key: DayKey) => <DayPaper day={key} today={today} autoFocus={quickNote && key === today} />,
+    [today, quickNote],
+  )
 
   return (
     <Page
       title={day === today ? 'Hoje' : relativeDay(day, today)}
-      subtitle={formatDay(day)}
       icon={NotebookPen}
       tone="today"
       actions={
         <>
-          <IconButton label="Dia anterior" onClick={() => setPicked(shiftDay(day, -1))}>
+          <IconButton label="Dia anterior" onClick={() => turn(shiftDay(day, -1))}>
             <ChevronLeft size={20} />
           </IconButton>
           {day !== today && (
-            <Button size="sm" onClick={() => setPicked(undefined)}>
+            <Button size="sm" onClick={() => turn(today)}>
               Hoje
             </Button>
           )}
-          <IconButton label="Próximo dia" onClick={() => setPicked(shiftDay(day, 1))}>
+          <IconButton label="Próximo dia" onClick={() => turn(shiftDay(day, 1))}>
             <ChevronRight size={20} />
           </IconButton>
         </>
       }
     >
-      <Card className="dot-grid">
-        <div className="space-y-3">
-          <QuickAdd key={day} page={page} autoFocus={quickNote} />
-          <Bullets page={page} entries={entries} empty="Página em branco. Anote a primeira coisa do dia." />
-        </div>
-      </Card>
-      <ReflectionCard page={{ date: day }} title="Reflexão do dia" />
+      <DayPager date={day} onChange={turn}>
+        {drawDay}
+      </DayPager>
     </Page>
+  )
+}
+
+/** One day's sheet. Every block on it is a whole number of the grid's rows, so the lines stay on the dots. */
+function DayPaper({ day, today, autoFocus }: { day: DayKey; today: DayKey; autoFocus: boolean }) {
+  const page: JournalPage = { log: 'daily', date: day }
+  const entries = usePage(page)
+  return (
+    <article className="paper min-h-[calc(var(--g)*22)]" aria-label={formatDay(day)}>
+      <header className="mb-(--g)">
+        <p className="g-line text-sm font-medium text-muted tabular-nums">{formatDay(day, 'dd/MM/yyyy')}</p>
+        <h2 className="g-line text-xl font-semibold tracking-tight first-letter:uppercase">
+          {formatDay(day, "EEEE, d 'de' MMMM")}
+          {day === today && <span className="ml-2 text-sm font-medium text-accent-ink">hoje</span>}
+        </h2>
+      </header>
+      <LinkedLines day={day} today={today} />
+      <Bullets page={page} entries={entries} empty="" />
+      <QuickAdd key={day} page={page} autoFocus={autoFocus} />
+      <div className="mt-(--g)">
+        <ReflectionCard page={{ date: day }} title="Reflexão do dia" onPaper />
+      </div>
+    </article>
   )
 }

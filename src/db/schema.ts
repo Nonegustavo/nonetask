@@ -1,4 +1,6 @@
 import Dexie, { type Table } from 'dexie'
+import type { LinkedApp, MirrorRow } from '../features/linked/items'
+import type { RemoteRecord } from '../sync/engine'
 import type { Entry, Reflection, Settings, Synced } from './types'
 
 /** Tables mirrored to the server. Each name doubles as the remote `collection`. */
@@ -13,6 +15,16 @@ export const isSyncedTable = (name: string): name is SyncedTableName =>
 export interface MetaRow {
   key: string
   value: unknown
+}
+
+/**
+ * A change to another app's row made here (a habit checked, a bill paid), waiting to reach the server.
+ * Keyed like the mirror row it changes, so a second tap before it goes replaces the first.
+ */
+export interface OutboxRow {
+  key: string
+  app: LinkedApp
+  record: RemoteRecord
 }
 
 export const SETTINGS_ID = 'settings'
@@ -34,6 +46,9 @@ export class NoneTaskDB extends Dexie {
   entries!: Table<Entry, string>
   reflections!: Table<Reflection, string>
   meta!: Table<MetaRow, string>
+  /** What this device keeps of NoneFit's and NoneCash's rows for the day's page (not synced as this app's own). */
+  mirror!: Table<MirrorRow, string>
+  outbox!: Table<OutboxRow, string>
 
   constructor(name = 'nonetask') {
     super(name)
@@ -44,6 +59,11 @@ export class NoneTaskDB extends Dexie {
       entries: 'id, date, month, log, status, dirty',
       reflections: 'id, dirty',
       meta: 'key',
+    })
+    // The other apps' rows (habits, workouts, bills) and the changes made to them here; local only.
+    this.version(2).stores({
+      mirror: 'key, [app+collection]',
+      outbox: 'key',
     })
     // Runs instead of the upgrades when the database is created from scratch.
     this.on('populate', (tx) => {

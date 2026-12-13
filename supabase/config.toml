@@ -1,3 +1,8 @@
-# Supabase CLI settings (used by `supabase link` and `db push`). NoneTask shares the Supabase project of
-# NoneFit ("fitness"), with its own table (task_records). It has no function yet.
+# Supabase CLI settings (used by `supabase link`, `db push`, `functions deploy`). NoneTask shares the Supabase project of
+# NoneFit ("fitness"), with its own table (task_records) and its own function.
 project_id = "fitness"
+
+# The Claude connector: Claude's first call has no token at all (the 401 answer starts the sign-in),
+# and the token it gets later is checked by the function with Supabase Auth.
+[functions.nonetask-mcp]
+verify_jwt = false
