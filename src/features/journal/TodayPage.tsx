@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, NotebookPen } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { useSearchParams } from 'react-router'
 import { DayPager } from '../../components/DayPager'
 import { Button, IconButton, Page } from '../../components/ui'
@@ -19,12 +19,25 @@ import { ReflectionCard } from './Reflection'
  */
 export default function TodayPage() {
   const today = useToday()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   // The app's shortcut ("Anotar") opens here with the field ready.
   const quickNote = params.get('anotar') === '1'
-  const [picked, setPicked] = useState<string>()
-  const day = picked ?? today
-  const turn = useCallback((next: DayKey) => setPicked(next === today ? undefined : next), [today])
+  // Another screen (a day of the month's calendar) opens a day as ?dia=AAAA-MM-DD.
+  const asked = params.get('dia')
+  const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today
+  const turn = useCallback(
+    (next: DayKey) =>
+      setParams(
+        (now) => {
+          const params = new URLSearchParams(now)
+          if (next === today) params.delete('dia')
+          else params.set('dia', next)
+          return params
+        },
+        { replace: true },
+      ),
+    [today, setParams],
+  )
   const drawDay = useCallback(
     (key: DayKey) => <DayPaper day={key} today={today} autoFocus={quickNote && key === today} />,
     [today, quickNote],

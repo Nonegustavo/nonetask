@@ -1,24 +1,29 @@
 import { useState } from 'react'
+import { useGridSnap } from '../../components/gridSnap'
 import { SkeletonLines, cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import type { Entry } from '../../db/types'
 import { tapFeedback } from '../../lib/haptics'
 import { EntrySheet } from './EntrySheet'
 import { isStale, pageLines, type JournalPage } from './logic'
+import { MarkCell, MarkPicker } from './Marks'
 import { Sign, signShape } from './Sign'
 import { toggleDone } from './store'
 
 /**
- * A page's bullets, each under its parent, one row of the grid per line: the sign fills a square, each
- * level of indent is a square more, and the text starts on the next dot. Tapping the sign of a task
- * checks it off; the text opens it.
+ * A page's bullets, each under its parent, one row of the grid per line: the signifiers (* !) sit in
+ * the square before the bullet's sign, the sign fills a square, each level of indent is a square more,
+ * and the text starts on the next dot. Tapping the sign of a task checks it off; the text opens it; the
+ * square before the sign puts a signifier on it.
  */
 export function Bullets({ page, entries, empty }: { page: JournalPage; entries: Entry[] | undefined; empty?: string }) {
   const [open, setOpen] = useState<string>()
+  const [marking, setMarking] = useState<string>()
   const { staleAfter } = useSettings()
   if (!entries) return <SkeletonLines lines={3} />
   const lines = pageLines(entries)
   const selected = entries.find((e) => e.id === open)
+  const toMark = entries.find((e) => e.id === marking)
   return (
     <>
       {lines.length === 0 ? (
@@ -32,11 +37,13 @@ export function Bullets({ page, entries, empty }: { page: JournalPage; entries: 
               depth={depth}
               stale={isStale(entry, staleAfter)}
               onOpen={() => setOpen(entry.id)}
+              onMark={() => setMarking(entry.id)}
             />
           ))}
         </ul>
       )}
       {selected && <EntrySheet page={page} entry={selected} onClose={() => setOpen(undefined)} />}
+      {toMark && <MarkPicker entry={toMark} onClose={() => setMarking(undefined)} />}
     </>
   )
 }
@@ -44,12 +51,27 @@ export function Bullets({ page, entries, empty }: { page: JournalPage; entries: 
 /** The left of a line: as many squares as it hangs deep. */
 export const indentStyle = (depth: number) => ({ paddingLeft: `calc(var(--g) * ${depth})` })
 
-function BulletRow({ entry, depth, stale, onOpen }: { entry: Entry; depth: number; stale: boolean; onOpen: () => void }) {
+function BulletRow({
+  entry,
+  depth,
+  stale,
+  onOpen,
+  onMark,
+}: {
+  entry: Entry
+  depth: number
+  stale: boolean
+  onOpen: () => void
+  onMark: () => void
+}) {
   const closed = entry.status !== 'open'
+  const cancelled = entry.status === 'cancelled'
   const checkable = entry.type === 'task' && (entry.status === 'open' || entry.status === 'done')
   const sign = <Sign shape={signShape(entry.type, entry.status)} />
+  const { row, content } = useGridSnap<HTMLLIElement, HTMLButtonElement>()
   return (
-    <li className="g-line flex items-start" style={indentStyle(depth)}>
+    <li ref={row} className="g-line relative flex items-start" style={indentStyle(depth)}>
+      <MarkCell entry={entry} depth={depth} onClick={onMark} />
       {checkable ? (
         <button
           type="button"
@@ -58,7 +80,7 @@ function BulletRow({ entry, depth, stale, onOpen }: { entry: Entry; depth: numbe
             tapFeedback()
             void toggleDone(entry.id)
           }}
-          className="g-cell rounded-md text-accent-ink hover:bg-surface-2"
+          className={cx('g-cell rounded-md hover:bg-surface-2', entry.status === 'done' ? 'text-muted' : 'text-accent-ink')}
         >
           {sign}
         </button>
@@ -66,15 +88,12 @@ function BulletRow({ entry, depth, stale, onOpen }: { entry: Entry; depth: numbe
         <span className={cx('g-cell', closed ? 'text-muted' : 'text-ink-2')}>{sign}</span>
       )}
       <button
+        ref={content}
         type="button"
         onClick={onOpen}
-        className={cx(
-          'g-line min-w-0 flex-1 rounded-md text-left hover:bg-surface-2',
-          closed && 'text-muted',
-          entry.status === 'cancelled' && 'line-through',
-        )}
+        className={cx('g-line min-w-0 flex-1 rounded-md text-left hover:bg-surface-2', closed && 'text-muted')}
       >
-        <LineText entry={entry} />
+        <LineText entry={entry} struck={cancelled} />
         {stale && (
           <span className="ml-2 rounded-full bg-[var(--tone-review)]/15 px-2 py-0.5 align-middle text-xs leading-none font-medium whitespace-nowrap text-[var(--tone-review)]">
             adiada {entry.migrationCount}×
@@ -85,14 +104,15 @@ function BulletRow({ entry, depth, stale, onOpen }: { entry: Entry; depth: numbe
   )
 }
 
-/** What a line says: its signifiers (* !), its time and its text. */
-export function LineText({ entry }: { entry: Pick<Entry, 'priority' | 'inspiration' | 'time' | 'text' | 'type'> }) {
+/**
+ * What a line says: its time and its text. A dropped bullet is struck through by one even line, the
+ * same on every line it takes, carried on from its sign (the sign draws the start of it).
+ */
+export function LineText({ entry, struck }: { entry: Pick<Entry, 'time' | 'text' | 'type'>; struck?: boolean }) {
   return (
-    <>
-      {entry.priority && <span className="mr-1 font-semibold text-accent-ink">*</span>}
-      {entry.inspiration && <span className="mr-1 font-semibold text-accent-ink">!</span>}
-      {entry.time && <span className="mr-1.5 text-sm tabular-nums text-ink-2">{entry.time}</span>}
-      <span className={cx(entry.type === 'note' && 'text-ink-2')}>{entry.text}</span>
-    </>
+    <span className={cx(struck && 'strike')}>
+      {entry.time && <span className="mr-1.5 text-sm leading-none tabular-nums text-ink-2">{entry.time}</span>}
+      <span className={cx(entry.type === 'note' && !struck && 'text-ink-2')}>{entry.text}</span>
+    </span>
   )
 }

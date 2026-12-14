@@ -3,10 +3,14 @@ import { mutate, save } from '../../db/repo'
 import { db, type NoneTaskDB } from '../../db/schema'
 import type { Entry, EntryStatus, Reflection } from '../../db/types'
 import { newId } from '../../lib/ids'
+import { markChange } from './marks'
 import { indent, isOn, migration, nextOrder, outdent, placeOf, type JournalPage, type Move, type QuickEntry } from './logic'
 
 const alivePage = async (page: JournalPage, database: NoneTaskDB) =>
-  (await database.entries.where('log').equals(page.log).toArray()).filter((e) => isOn(e, page))
+  (page.log === 'daily'
+    ? await database.entries.where('date').equals(page.date).toArray()
+    : await database.entries.where('month').equals(page.month).toArray()
+  ).filter((e) => isOn(e, page))
 
 /** Writes a line of rapid logging at the end of a page (or under `parentId`). */
 export async function addEntry(page: JournalPage, quick: QuickEntry, parentId?: string, database: NoneTaskDB = db): Promise<Entry> {
@@ -43,8 +47,13 @@ export const editEntry = (id: string, quick: QuickEntry, database: NoneTaskDB = 
     text: quick.text,
     priority: quick.priority,
     inspiration: quick.inspiration,
+    marks: quick.marks,
     time: quick.time,
   }))
+
+/** Puts a signifier on a bullet, or takes it off. */
+export const setMark = (id: string, symbol: string, on: boolean, database: NoneTaskDB = db) =>
+  mutate(database.entries, id, (entry) => ({ ...entry, ...markChange(entry, symbol, on) }))
 
 /**
  * Carries a task to another page: a copy there, and the old bullet marked > (or <). One transaction,

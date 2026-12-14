@@ -285,3 +285,14 @@ body {
   height: var(--g);
   flex-shrink: 0;
 }
+
+/* A dropped bullet: one even line through the middle of every line of its text (the bullet's sign
+   draws the start of it, from the dot), the same whatever the font or size of each word. */
+.strike {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 50%;
+  background-size: 100% 1.5px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}

@@ -56,7 +56,11 @@ function whenIdle(run: () => void): () => void {
   return () => clearTimeout(id)
 }
 
-/** What owns a sideways drag itself: fields, rows that delete, charts (their tooltip follows the finger). */
+/**
+ * What owns a sideways drag itself: fields, rows that delete, charts (their tooltip follows the finger).
+ * A field marked `data-swipe-through` (the writing line, the day's reflection) lets the page turn: a tap
+ * still writes in it, and a sideways drag that starts there turns the page.
+ */
 const OWNS_SWIPE = 'input, textarea, select, [contenteditable], [data-swipe-row], [data-no-swipe], [data-no-day-swipe], [_echarts_instance_]'
 
 /**
@@ -70,7 +74,8 @@ const onScreen = (target: Element) =>
 function ownsSwipe(target: EventTarget | null, pager: HTMLElement, anywhere: boolean): boolean {
   if (!(target instanceof Element)) return true
   if (document.querySelector('[role="dialog"]')) return true
-  if (target.closest(OWNS_SWIPE)) return true
+  const owner = target.closest(OWNS_SWIPE)
+  if (owner && !owner.hasAttribute('data-swipe-through')) return true
   // A pager inside this one moves its own pages; outside any pager, only a screen-wide one takes it.
   const inPager = target.closest('[data-pager]')
   if (inPager !== pager && !(anywhere && inPager === null && onScreen(target))) return true

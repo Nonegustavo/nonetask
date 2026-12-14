@@ -2,18 +2,20 @@ import { Check, CornerDownRight, CornerUpLeft, Trash2, Undo2, X } from 'lucide-r
 import { useState, type FormEvent } from 'react'
 import { Modal } from '../../components/Modal'
 import { useRemoveWithUndo } from '../../components/SwipeToDelete'
-import { Button, Field, Select, TextInput } from '../../components/ui'
+import { Button, Field, Select, TextInput, cx } from '../../components/ui'
+import { useSettings } from '../../db/hooks'
 import { db } from '../../db/schema'
 import type { Entry } from '../../db/types'
 import { formatDay, shiftDay } from '../../lib/dates'
 import { monthLabel, monthOf } from '../../lib/months'
 import { useToday } from '../../lib/useToday'
-import { futureMonths, LOG_LABEL, parseQuick, quickText, type JournalPage } from './logic'
+import { futureMonths, LOG_LABEL, parseQuick, quickText, type JournalPage, type QuickEntry } from './logic'
+import { entryMarks, extraSymbols, signifiersOf } from './marks'
 import { editEntry, indentEntry, migrate, outdentEntry, setStatus } from './store'
 
 /** Whether a bullet can still be carried to another page: an open task, or an event the future log kept. */
 export const canMigrate = (entry: Entry): boolean =>
-  entry.status === 'open' && (entry.type === 'task' || (entry.type === 'event' && entry.log === 'future'))
+  entry.status === 'open' && (entry.type === 'task' || (entry.type === 'event' && entry.log !== 'daily'))
 
 /** Where a bullet sits, in words: "segunda, 14 de dezembro", "dezembro de 2026". */
 export const whereLabel = (entry: Entry): string =>
@@ -21,10 +23,26 @@ export const whereLabel = (entry: Entry): string =>
 
 /** One bullet up close: change what it says, check it off, carry it on, move it in the tree, delete it. */
 export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry: Entry; onClose: () => void }) {
-  const [text, setText] = useState(() => quickText(entry))
-  const quick = parseQuick(text)
+  const settings = useSettings()
+  const signifiers = signifiersOf(settings)
+  const extra = extraSymbols(signifiers)
+  // The time has a field of its own; the text field holds the kind and the words.
+  const startText = quickText({ ...entry, time: undefined, priority: undefined, inspiration: undefined, marks: undefined })
+  const [text, setText] = useState(startText)
+  const [time, setTime] = useState(entry.time ?? '')
+  const [marks, setMarks] = useState(() => entryMarks(entry))
+  const parsed = parseQuick(text, entry.type, extra)
+  const quick: QuickEntry | undefined = parsed && {
+    ...parsed,
+    time: time || parsed.time || undefined,
+    ...(() => {
+      const all = [...new Set([...marks, ...(parsed.priority ? ['*'] : []), ...(parsed.inspiration ? ['!'] : []), ...(parsed.marks ?? [])])]
+      const others = all.filter((m) => m !== '*' && m !== '!')
+      return { priority: all.includes('*') || undefined, inspiration: all.includes('!') || undefined, marks: others.length ? others : undefined }
+    })(),
+  }
   const removeWithUndo = useRemoveWithUndo()
-  const changed = quick !== undefined && text.trim() !== quickText(entry)
+  const changed = quick !== undefined && quickText(quick) !== quickText(entry)
 
   function save(event: FormEvent) {
     event.preventDefault()
@@ -33,13 +51,52 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
   }
 
   const act = (work: () => Promise<unknown>) => () => void work().then(onClose)
+  const kind = parsed?.type ?? entry.type
 
   return (
     <Modal open title={entry.type === 'task' ? 'Tarefa' : entry.type === 'event' ? 'Evento' : 'Nota'} onClose={onClose}>
       <form onSubmit={save} className="space-y-3">
-        <Field label="Texto" hint="Comece com o para evento, - para nota, * para importante, ! para ideia.">
-          <TextInput value={text} onChange={(event) => setText(event.target.value)} autoComplete="off" />
-        </Field>
+        <div className="flex gap-2">
+          {kind !== 'note' && (
+            <Field label="Hora">
+              <input
+                type="time"
+                value={time}
+                onChange={(event) => setTime(event.target.value)}
+                aria-label="Hora"
+                className="h-11 w-28 rounded-xl border border-line bg-surface px-2 text-base tabular-nums text-ink outline-none focus:border-accent-ink focus:ring-2 focus:ring-accent/30"
+              />
+            </Field>
+          )}
+          <div className="min-w-0 flex-1">
+            <Field label="Texto" hint="Comece com o para evento ou - para nota.">
+              <TextInput value={text} onChange={(event) => setText(event.target.value)} autoComplete="off" />
+            </Field>
+          </div>
+        </div>
+        <div>
+          <p className="mb-1.5 text-sm font-medium text-ink-2">Sinais</p>
+          <div className="flex flex-wrap gap-1.5">
+            {signifiers.map(({ symbol, meaning }) => {
+              const active = marks.includes(symbol)
+              return (
+                <button
+                  key={symbol}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setMarks((now) => (active ? now.filter((m) => m !== symbol) : [...now, symbol]))}
+                  className={cx(
+                    'flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition',
+                    active ? 'border-accent-ink bg-surface-2 text-ink' : 'border-line text-ink-2 hover:bg-surface-2',
+                  )}
+                >
+                  <span className="font-semibold text-accent-ink">{symbol}</span>
+                  {meaning}
+                </button>
+              )
+            })}
+          </div>
+        </div>
         {changed && (
           <Button type="submit" variant="primary" className="w-full">
             Salvar

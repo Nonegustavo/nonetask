@@ -35,6 +35,11 @@ export const PULL_CURSOR = 'pullCursor'
 export const DEFAULT_SETTINGS: Omit<Settings, keyof Synced> = {
   theme: 'system',
   staleAfter: 3,
+  signifiers: [
+    { symbol: '*', meaning: 'Prioridade' },
+    { symbol: '!', meaning: 'Inspiração' },
+  ],
+  calendarView: 'list',
 }
 
 // Seeded rows use fixed ids and updatedAt 0: every device creates the same rows,

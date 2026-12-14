@@ -1,5 +1,6 @@
 import type { DayKey, Entry, EntryLog, EntryStatus, EntryType, MonthKey } from '../../db/types'
 import { monthOf, shiftMonth } from '../../lib/months'
+import { firstGrapheme } from './marks'
 
 /** A page of the journal: one day, one month's task list, or one month of the future log. */
 export type JournalPage =
@@ -13,6 +14,8 @@ export interface QuickEntry {
   text: string
   priority?: boolean
   inspiration?: boolean
+  /** Other signifiers, by symbol. */
+  marks?: string[]
   time?: string
 }
 
@@ -35,19 +38,21 @@ const TIME = /^(\d{1,2})(?::(\d{2})|h(\d{2})?)(?=\s|$)/i
  * "! " inspiração), then an optional time ("14:30", "9h", "9h30"), then the text. Without a sign, it's
  * `defaultType` (the kind picked beside the field; a task unless said otherwise). Each sign is followed by a space, so "-5 kg" or "ok" stay plain text.
  */
-export function parseQuick(input: string, defaultType: EntryType = 'task'): QuickEntry | undefined {
+export function parseQuick(input: string, defaultType: EntryType = 'task', extraMarks: readonly string[] = []): QuickEntry | undefined {
   let rest = input.trim()
   const entry: QuickEntry = { type: defaultType, text: '' }
   let typed = false
   for (;;) {
-    const sign = SIGNS[rest[0]]
+    const first = firstGrapheme(rest)
+    const sign: Partial<QuickEntry> | undefined = SIGNS[first] ?? (extraMarks.includes(first) ? { marks: [first] } : undefined)
     // `o` must stand alone ("o médico"), and every sign needs the space after it (or ends the line).
-    if (!sign || (rest.length > 1 && !/\s/.test(rest[1]))) break
+    if (!sign || (rest.length > first.length && !/\s/.test(rest[first.length]))) break
     // One kind per bullet: in "- o pneu", the o is the note's first word.
     if (sign.type && typed) break
     typed ||= sign.type !== undefined
-    Object.assign(entry, sign)
-    rest = rest.slice(1).trimStart()
+    const marks = sign.marks ? [...new Set([...(entry.marks ?? []), ...sign.marks])] : entry.marks
+    Object.assign(entry, sign, marks && { marks })
+    rest = rest.slice(first.length).trimStart()
   }
   const time = TIME.exec(rest)
   if (time) {
@@ -71,15 +76,16 @@ export const nextType = (type: EntryType): EntryType => TYPE_CYCLE[(TYPE_CYCLE.i
  * The line without the sign of its kind ("o 14h Dentista" → "14h Dentista"), keeping * and !: picking
  * the kind beside the field replaces the one typed.
  */
-export function stripTypeSign(input: string): string {
+export function stripTypeSign(input: string, extraMarks: readonly string[] = []): string {
   let rest = input.trimStart()
   let kept = ''
   for (;;) {
-    const sign = SIGNS[rest[0]]
-    if (!sign || (rest.length > 1 && !/\s/.test(rest[1]))) return input
-    if (sign.type) return kept + rest.slice(1).trimStart()
-    kept += `${rest[0]} `
-    rest = rest.slice(1).trimStart()
+    const first = firstGrapheme(rest)
+    const sign = SIGNS[first] ?? (extraMarks.includes(first) ? {} : undefined)
+    if (!sign || (rest.length > first.length && !/\s/.test(rest[first.length]))) return input
+    if (sign.type) return kept + rest.slice(first.length).trimStart()
+    kept += `${first} `
+    rest = rest.slice(first.length).trimStart()
   }
 }
 
@@ -99,15 +105,19 @@ export function bulletSign(entry: Pick<Entry, 'type' | 'status'>): string {
   }
 }
 
-/** Whether a bullet belongs on a page. */
+/**
+ * Whether a bullet belongs on a page. What the older future log kept for a month is part of that
+ * month's list: the months ahead are just the lists of those months now.
+ */
 export function isOn(entry: Entry, page: JournalPage): boolean {
-  if (entry.deleted || entry.log !== page.log) return false
-  return page.log === 'daily' ? entry.date === page.date : entry.month === page.month
+  if (entry.deleted) return false
+  if (page.log === 'daily') return entry.log === 'daily' && entry.date === page.date
+  return (entry.log === 'monthly' || entry.log === 'future') && entry.month === page.month
 }
 
-/** Where a new bullet on a page is stored. */
+/** Where a new bullet on a page is stored: a month ahead is that month's own list. */
 export function placeOf(page: JournalPage): Pick<Entry, 'log' | 'date' | 'month'> {
-  return page.log === 'daily' ? { log: 'daily', date: page.date } : { log: page.log, month: page.month }
+  return page.log === 'daily' ? { log: 'daily', date: page.date } : { log: 'monthly', month: page.month }
 }
 
 /** A bullet in the order a page shows it, with how deep it hangs. */
@@ -199,6 +209,7 @@ export function migration(entry: Entry, to: JournalPage, order: number): Migrati
       text: entry.text,
       ...(entry.priority && { priority: true }),
       ...(entry.inspiration && { inspiration: true }),
+      ...(entry.marks?.length && { marks: [...entry.marks] }),
       ...(entry.time && { time: entry.time }),
       ...placeOf(to),
       status: 'open',
@@ -229,9 +240,9 @@ export interface ReviewItem {
 const KIND_ORDER: Record<ReviewKind, number> = { future: 0, month: 1, day: 2 }
 
 /**
- * What the review goes through, one by one: open tasks of days before today, open tasks of earlier
- * months' lists, and what the future log kept for this month or before (tasks, and events too, which
- * come into the month). The oldest first.
+ * What the review goes through, one by one: open tasks of days before today, and open tasks of earlier
+ * months' lists (what the older future log kept counts as its month's list: it comes up once the month
+ * has passed, like the rest of it). The oldest first.
  */
 export function reviewQueue(entries: Entry[], today: DayKey): ReviewItem[] {
   const month = monthOf(today)
@@ -239,8 +250,8 @@ export function reviewQueue(entries: Entry[], today: DayKey): ReviewItem[] {
   for (const entry of entries) {
     if (entry.deleted || entry.status !== 'open') continue
     if (entry.log === 'daily' && entry.type === 'task' && entry.date && entry.date < today) items.push({ entry, kind: 'day' })
-    else if (entry.log === 'monthly' && entry.type === 'task' && entry.month && entry.month < month) items.push({ entry, kind: 'month' })
-    else if (entry.log === 'future' && entry.type !== 'note' && entry.month && entry.month <= month) items.push({ entry, kind: 'future' })
+    else if ((entry.log === 'monthly' || entry.log === 'future') && entry.type === 'task' && entry.month && entry.month < month)
+      items.push({ entry, kind: 'month' })
   }
   const when = (e: Entry) => e.date ?? e.month ?? ''
   return items.sort(
@@ -256,7 +267,7 @@ export const futureMonths = (month: MonthKey, count = 12): MonthKey[] =>
 export const LOG_LABEL: Record<EntryLog, string> = { daily: 'dia', monthly: 'mês', future: 'futuro' }
 
 /** A bullet written back as a line of rapid logging, for editing it ("* o 14:30 Dentista"). */
-export function quickText(entry: Pick<Entry, 'type' | 'text' | 'priority' | 'inspiration' | 'time'>): string {
-  const signs = [entry.priority && '*', entry.inspiration && '!', entry.type === 'event' && 'o', entry.type === 'note' && '-']
+export function quickText(entry: Pick<Entry, 'type' | 'text' | 'priority' | 'inspiration' | 'marks' | 'time'>): string {
+  const signs = [entry.priority && '*', entry.inspiration && '!', ...(entry.marks ?? []), entry.type === 'event' && 'o', entry.type === 'note' && '-']
   return [...signs.filter(Boolean), entry.time, entry.text].filter(Boolean).join(' ')
 }

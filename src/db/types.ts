@@ -16,10 +16,22 @@ export interface Synced {
 
 export type Theme = 'system' | 'light' | 'dark'
 
+/** A sign written before a bullet's own (* it matters, ! an idea…), with what it means. */
+export interface Signifier {
+  symbol: string
+  meaning: string
+}
+
+/** How the month's calendar is drawn: a line per day, or the weeks as a grid. */
+export type CalendarView = 'list' | 'weeks'
+
 export interface Settings extends Synced {
   theme: Theme
   /** From this many migrations on, a task is shown as dragging along. */
   staleAfter: number
+  /** The signifiers and what each means; * and ! are always there (their meaning can change). */
+  signifiers?: Signifier[]
+  calendarView?: CalendarView
 }
 
 /** The three kinds of bullet: a task (•), an event (○) and a note (–). */
@@ -51,6 +63,8 @@ export interface Entry extends Synced {
   priority?: boolean
   /** The ! sign: an idea worth keeping. */
   inspiration?: boolean
+  /** Other signifiers set in Ajustes, by their symbol. */
+  marks?: string[]
   /** "HH:mm", for a reminder or an event's time. */
   time?: string
   /** The bullet this one hangs under, on the same page. */
