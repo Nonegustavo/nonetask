@@ -35,7 +35,8 @@ describe('journal store', () => {
 
     expect(await db.entries.get(a.id)).toMatchObject({ status: 'migrated', date: '2026-12-13' })
     expect(await db.entries.get(copy!.id)).toMatchObject({ status: 'scheduled', date: '2026-12-14', order: 1, originId: a.id })
-    expect(again).toMatchObject({ log: 'future', month: '2027-02', originId: a.id, migratedFromId: copy!.id, migrationCount: 2 })
+    // A month ahead is that month's own list.
+    expect(again).toMatchObject({ log: 'monthly', month: '2027-02', originId: a.id, migratedFromId: copy!.id, migrationCount: 2 })
     expect(await db.entries.count()).toBe(4)
   })
 

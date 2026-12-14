@@ -143,7 +143,7 @@ describe('isStale', () => {
 })
 
 describe('reviewQueue', () => {
-  it('lists what is left from earlier days and months, and what the future kept for now', () => {
+  it('lists what is left from earlier days and months; what the older future log kept counts as its month', () => {
     const today = '2026-12-13'
     const yesterday = entry({ date: '2026-12-12' })
     const lastWeek = entry({ date: '2026-12-06' })
@@ -154,14 +154,15 @@ describe('reviewQueue', () => {
     const december = entry({ log: 'monthly', date: undefined, month: '2026-12' })
     const futureNow = entry({ log: 'future', date: undefined, month: '2026-12', type: 'event' })
     const futureLater = entry({ log: 'future', date: undefined, month: '2027-02' })
+    const futurePast = entry({ log: 'future', date: undefined, month: '2026-10' })
     const deleted = entry({ date: '2026-12-01', deleted: 1 })
 
     const queue = reviewQueue(
-      [yesterday, lastWeek, todays, doneBefore, eventBefore, november, december, futureNow, futureLater, deleted],
+      [yesterday, lastWeek, todays, doneBefore, eventBefore, november, december, futureNow, futureLater, futurePast, deleted],
       today,
     )
     expect(queue.map((i) => [i.entry.id, i.kind])).toEqual([
-      [futureNow.id, 'future'],
+      [futurePast.id, 'month'],
       [november.id, 'month'],
       [lastWeek.id, 'day'],
       [yesterday.id, 'day'],
@@ -198,5 +199,19 @@ describe('the kind picked beside the writing line', () => {
     expect(stripTypeSign('* o Dentista')).toBe('* Dentista')
     expect(stripTypeSign('Dentista')).toBe('Dentista')
     expect(stripTypeSign('ok')).toBe('ok')
+  })
+})
+
+describe('signifiers in rapid logging', () => {
+  it('reads the symbols added in Ajustes before the text, one character each (an emoji too)', () => {
+    expect(parseQuick('? Ver com o banco', 'task', ['?'])).toEqual({ type: 'task', text: 'Ver com o banco', marks: ['?'] })
+    expect(parseQuick('* ❤️ o 19h Jantar', 'task', ['❤️'])).toEqual({ type: 'event', text: 'Jantar', priority: true, marks: ['❤️'], time: '19:00' })
+    // Not added: plain text.
+    expect(parseQuick('? Ver com o banco')).toEqual({ type: 'task', text: '? Ver com o banco' })
+    expect(stripTypeSign('? o Jantar', ['?'])).toBe('? Jantar')
+  })
+
+  it('writes them back for editing', () => {
+    expect(quickText({ type: 'event', text: 'Jantar', priority: true, marks: ['❤️'], time: '19:00' })).toBe('* ❤️ o 19:00 Jantar')
   })
 })
