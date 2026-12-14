@@ -6,7 +6,7 @@ import type { EntryType } from '../../db/types'
 import { tapFeedback } from '../../lib/haptics'
 import { nextType, parseQuick, stripTypeSign, type JournalPage } from './logic'
 import { extraSymbols, signifiersOf } from './marks'
-import { MarkSlot, SignifierPicker } from './Marks'
+import { MarkSlot, SignifierPicker } from './MarkControls'
 import { Sign, signShape } from './Sign'
 import { addEntry } from './store'
 
