@@ -7,6 +7,7 @@ import { tapFeedback } from '../../lib/haptics'
 import { EntrySheet } from './EntrySheet'
 import { isStale, pageLines, type JournalPage } from './logic'
 import { MarkCell, MarkPicker } from './Marks'
+import { NoteLink } from './NoteLink'
 import { Sign, signShape } from './Sign'
 import { toggleDone } from './store'
 
@@ -100,6 +101,7 @@ function BulletRow({
           </span>
         )}
       </button>
+      {entry.note && <NoteLink note={entry.note} />}
     </li>
   )
 }

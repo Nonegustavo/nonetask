@@ -14,6 +14,9 @@ public class MainActivity extends BridgeActivity {
         // The app's own plugins register before the bridge starts.
         registerPlugin(AppInfoPlugin.class);
         super.onCreate(savedInstanceState);
+        // The page scrolls with no bar on its side, as the notebook has none (CSS can't hide the WebView's own).
+        bridge.getWebView().setVerticalScrollBarEnabled(false);
+        bridge.getWebView().setHorizontalScrollBarEnabled(false);
         // Opened from a shortcut: start on that screen.
         String route = routeOf(getIntent());
         if (route != null) {

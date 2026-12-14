@@ -59,16 +59,18 @@ export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
                 type="button"
                 aria-label={item.state === 'done' ? `Reabrir: ${item.text}` : `Concluir: ${item.text}`}
                 onClick={() => void toggle(item)}
-                className="g-cell rounded-md text-accent-ink hover:bg-surface-2"
+                className={cx('g-cell rounded-md hover:bg-surface-2', item.state === 'done' ? 'text-muted' : 'text-accent-ink')}
               >
                 {sign}
               </button>
             ) : (
               <span className={cx('g-cell', closed ? 'text-muted' : 'text-ink-2')}>{sign}</span>
             )}
-            <p className={cx('g-line min-w-0 flex-1', closed && 'text-muted', item.state === 'skipped' && 'line-through')}>
-              {item.time && <span className="mr-1.5 text-sm tabular-nums text-ink-2">{item.time}</span>}
-              <span>{item.text}</span>
+            <p className={cx('g-line min-w-0 flex-1', closed && 'text-muted')}>
+              <span className={cx(item.state === 'skipped' && 'strike')}>
+                {item.time && <span className="mr-1.5 text-sm leading-none tabular-nums text-ink-2">{item.time}</span>}
+                <span>{item.text}</span>
+              </span>
               {item.detail && <span className="ml-1.5 text-sm text-ink-2">{item.detail}</span>}
               {item.state === 'late' && <span className="ml-1.5 text-sm font-medium text-[var(--critical)]">atrasada</span>}
               {item.state === 'missed' && <span className="ml-1.5 text-sm text-muted">não feito</span>}

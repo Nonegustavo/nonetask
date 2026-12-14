@@ -132,6 +132,12 @@ describe('migration', () => {
   it('marks a task sent to the future log as scheduled', () => {
     expect(migration(entry(), { log: 'future', month: '2027-03' }, 0).original).toEqual({ status: 'scheduled' })
   })
+
+  it('keeps the link to the NoneNote note on the copy', () => {
+    const sent = entry({ note: { id: 'nota-1', title: 'Viagem' } })
+    expect(migration(sent, { log: 'daily', date: '2026-12-15' }, 0).copy.note).toEqual({ id: 'nota-1', title: 'Viagem' })
+    expect(migration(entry(), { log: 'daily', date: '2026-12-15' }, 0).copy.note).toBeUndefined()
+  })
 })
 
 describe('isStale', () => {

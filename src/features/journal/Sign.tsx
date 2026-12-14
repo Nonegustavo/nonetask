@@ -52,7 +52,7 @@ export function Sign({ shape, className }: { shape: SignShape; className?: strin
       )}
       {shape === 'note' && <path d="M9 14h10" {...line} />}
       {/* A dropped bullet: the line through its text starts here, at the dot. */}
-      {shape === 'cancelled' && <path d="M14 14H28" stroke="currentColor" strokeWidth={1.5} />}
+      {(shape === 'cancelled' || shape === 'skipped') && <path d="M14 14H28" stroke="currentColor" strokeWidth={1.5} />}
     </svg>
   )
 }

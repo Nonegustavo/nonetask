@@ -211,6 +211,8 @@ export function migration(entry: Entry, to: JournalPage, order: number): Migrati
       ...(entry.inspiration && { inspiration: true }),
       ...(entry.marks?.length && { marks: [...entry.marks] }),
       ...(entry.time && { time: entry.time }),
+      // The link to the NoneNote note goes along with the task.
+      ...(entry.note && { note: { ...entry.note } }),
       ...placeOf(to),
       status: 'open',
       order,

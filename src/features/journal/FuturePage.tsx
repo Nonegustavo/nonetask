@@ -9,6 +9,7 @@ import { useToday } from '../../lib/useToday'
 import { Bullets } from './Bullets'
 import { SummaryItem, summaryLines } from './DaySummary'
 import { futureMonths } from './logic'
+import { NoteLink } from './NoteLink'
 import { QuickAdd } from './QuickAdd'
 
 /**
@@ -70,11 +71,12 @@ function FutureMonth({
         days.length > 0 && (
           <ul aria-label={`Com data em ${monthLabel(month)}`}>
             {days.map((entry) => (
-              <li key={entry.id}>
-                <Link to={`/?dia=${entry.date}`} className="g-line flex items-center gap-2 rounded-md hover:bg-surface-2">
+              <li key={entry.id} className="flex items-start">
+                <Link to={`/?dia=${entry.date}`} className="g-line flex min-w-0 flex-1 items-center gap-2 rounded-md hover:bg-surface-2">
                   <span className="w-(--g) shrink-0 text-center text-sm font-medium tabular-nums text-ink-2">{formatDay(entry.date!, 'dd')}</span>
                   <SummaryItem entry={entry} />
                 </Link>
+                {entry.note && <NoteLink note={entry.note} />}
               </li>
             ))}
           </ul>

@@ -1,9 +1,14 @@
 import { Check, RotateCcw, X } from 'lucide-react'
-import { Button, Card, Empty, Page, SkeletonCard } from '../../components/ui'
+import { Button, Page, SkeletonCard } from '../../components/ui'
 import { useReview } from '../../db/hooks'
 import { tapFeedback } from '../../lib/haptics'
 import { MigrateActions, whereLabel } from './EntrySheet'
-import { bulletSign, type ReviewKind } from './logic'
+import { LineText } from './Bullets'
+import { SummaryItem } from './DaySummary'
+import type { ReviewKind } from './logic'
+import { MarkText } from './Marks'
+import { entryMarks } from './marks'
+import { Sign, signShape } from './Sign'
 import { setStatus } from './store'
 
 const WHY: Record<ReviewKind, string> = {
@@ -30,31 +35,35 @@ export default function ReviewPage() {
       {!queue ? (
         <SkeletonCard lines={2} />
       ) : !current ? (
-        <Card>
-          <Empty>Tudo revisado. Nada ficou para trás.</Empty>
-        </Card>
+        <article className="paper">
+          <p className="g-line text-muted">Tudo revisado. Nada ficou para trás.</p>
+        </article>
       ) : (
-        <Card key={current.entry.id}>
-          <p className="text-sm text-ink-2">
+        <article key={current.entry.id} className="paper" aria-label="Revisão">
+          <p className="g-line text-sm text-ink-2">
             {WHY[current.kind]} · {whereLabel(current.entry)}
           </p>
-          <p className="mt-2 flex items-start gap-2 text-lg">
-            <span aria-hidden className="font-mono text-ink-2">
-              {bulletSign(current.entry)}
+          <p className="g-line relative mt-[calc(var(--g)/2)] flex items-start text-lg">
+            {entryMarks(current.entry).length > 0 && (
+              <span aria-hidden className="g-cell absolute -left-(--g) flex items-center justify-center text-accent-ink">
+                <MarkText marks={entryMarks(current.entry)} />
+              </span>
+            )}
+            <span className="g-cell text-ink-2">
+              <Sign shape={signShape(current.entry.type, current.entry.status)} />
             </span>
-            <span>
-              {current.entry.time && <span className="mr-1.5 tabular-nums text-ink-2">{current.entry.time}</span>}
-              {current.entry.text}
+            <span className="min-w-0 flex-1">
+              <LineText entry={current.entry} />
             </span>
           </p>
           {current.entry.migrationCount > 0 && (
-            <p className="mt-1 text-sm text-[var(--tone-review)]">
+            <p className="g-line pl-(--g) text-sm text-[var(--tone-review)]">
               Já foi levada para frente {current.entry.migrationCount}{' '}
               {current.entry.migrationCount === 1 ? 'vez' : 'vezes'}. Ainda vale a pena?
             </p>
           )}
           {current.entry.type === 'task' && (
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="mt-(--g) flex flex-wrap gap-2">
               <Button
                 size="sm"
                 onClick={() => {
@@ -70,7 +79,20 @@ export default function ReviewPage() {
             </div>
           )}
           <MigrateActions entry={current.entry} />
-        </Card>
+          {queue.length > 1 && (
+            <section aria-label="A seguir" className="mt-(--g)">
+              <h2 className="g-line text-sm font-medium text-muted">A seguir</h2>
+              <ul className="text-ink-2">
+                {queue.slice(1, 8).map((item) => (
+                  <li key={item.entry.id} className="g-line">
+                    <SummaryItem entry={item.entry} />
+                  </li>
+                ))}
+              </ul>
+              {queue.length > 8 && <p className="g-line text-sm text-muted">e mais {queue.length - 8}</p>}
+            </section>
+          )}
+        </article>
       )}
     </Page>
   )

@@ -50,6 +50,12 @@ export type EntryLog = 'daily' | 'monthly' | 'future'
 export type EntryStatus = 'open' | 'done' | 'migrated' | 'scheduled' | 'cancelled'
 
 /** One bullet. */
+/** A note of the NoneNote app. */
+export interface NoteRef {
+  id: string
+  title: string
+}
+
 export interface Entry extends Synced {
   type: EntryType
   text: string
@@ -65,6 +71,8 @@ export interface Entry extends Synced {
   inspiration?: boolean
   /** Other signifiers set in Ajustes, by their symbol. */
   marks?: string[]
+  /** The NoneNote note this bullet was sent from: its link opens it (the title is the one it had then). */
+  note?: NoteRef
   /** "HH:mm", for a reminder or an event's time. */
   time?: string
   /** The bullet this one hangs under, on the same page. */
