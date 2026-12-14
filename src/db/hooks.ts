@@ -38,6 +38,20 @@ export function useMonths(log: 'daily' | 'future', from: string, to: string): En
   )
 }
 
+/**
+ * The lists of several months (what was written for each month, the older future log's included),
+ * from `from` to `to`; undefined while loading.
+ */
+export function useMonthLists(from: string, to: string): Entry[] | undefined {
+  return useLiveQuery(
+    async () => {
+      const rows = await db.entries.where('month').between(from, to, true, true).toArray()
+      return rows.filter((e) => (e.log === 'monthly' || e.log === 'future') && !e.deleted)
+    },
+    [from, to],
+  )
+}
+
 /** What waits in the review today; undefined while loading. */
 export function useReview(): ReviewItem[] | undefined {
   const today = useToday()
