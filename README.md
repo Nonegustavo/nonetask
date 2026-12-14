@@ -4,11 +4,11 @@ Bullet journal pessoal: anotar o dia em listas rápidas, cuidar do mês e guarda
 
 ## Como funciona
 
-- **Hoje:** a página do dia, sobre o pontilhado, e deslizando para o lado passa para o dia anterior ou o seguinte. Cada linha é uma anotação rápida: o sinal antes da caixa diz o tipo (tocar troca entre tarefa, evento e nota), ou se digita `. `, `o `, `- `; `* ` para importante, `! ` para ideia, e um horário opcional (`14:30`, `9h`). Tocar no sinal da tarefa marca como feita.
+- **Hoje:** a página do dia, sobre o pontilhado, e deslizando para o lado passa para o dia anterior ou o seguinte. Cada linha é uma anotação rápida: o sinal antes da caixa diz o tipo (tocar troca entre tarefa, evento e nota), ou se digita `. `, `o `, `- `; um evento ganha um campo de hora à parte. Os modificadores (`*` prioridade, `!` inspiração e os criados nos Ajustes) ficam na coluna antes do sinal: tocar no espaço vazio ali põe um, ou se digita o símbolo no começo da linha. Tocar no sinal da tarefa marca como feita. Item enviado de uma nota do NoneNote tem um ícone no fim da linha que abre a nota.
 - **Dos outros apps:** os treinos do dia e os hábitos do NoneFit, e as contas do NoneCash que vencem no dia, aparecem no topo da página. Marcar um hábito ou pagar uma conta ali marca também no app dele, e o que for marcado lá aparece aqui na próxima sincronização. Treinos só se leem (o NoneFit publica a agenda quando é aberto), e conta em débito automático ou no crédito se paga sozinha no NoneCash.
-- **Revisão:** o que ficou aberto em dias ou meses que passaram, e o que estava guardado para este mês, aparece um de cada vez: já fiz, não vale mais, ou levar para hoje, amanhã, este mês ou um mês à frente. Levar uma tarefa copia ela para a página nova e marca a antiga com `>` (ou `<` quando vai para o futuro). Tarefa levada muitas vezes ganha uma marca de adiada.
-- **Mês:** o calendário do mês com os eventos de cada dia e a lista de tarefas do mês.
-- **Futuro:** os próximos 12 meses, para guardar o que é para depois.
+- **Revisão:** o que ficou aberto em dias ou meses que passaram aparece um de cada vez: já fiz, não vale mais, ou levar para hoje, amanhã, este mês ou um mês à frente. Levar uma tarefa copia ela para a página nova e marca a antiga com `>` (ou `<` quando vai para o futuro). Tarefa levada muitas vezes ganha uma marca de adiada.
+- **Mês:** a página do mês, deslizando para o lado para trocar de mês: o calendário (uma linha por dia com o resumo do que tem nele, ou em semanas), a lista de tarefas do mês e a reflexão. Tocar num dia abre a página dele.
+- **Futuro:** os próximos 12 meses, lidos dos próprios meses: a lista de cada mês e depois o que já tem dia marcado. Tocar no mês abre a página dele.
 
 ## Rodar no computador
 
@@ -44,7 +44,7 @@ A publishable key pode ficar dentro do app: quem protege os dados é o login e a
 
 ## Conector do Claude
 
-O Claude lê as páginas (dias, mês, futuro e reflexões) e anota tarefas, eventos e notas, num dia, no mês ou num mês à frente, pela função [`supabase/functions/nonetask-mcp`](supabase/functions/nonetask-mcp/mcp.ts). Ela entra com o OAuth do próprio Supabase e usa o token do usuário: as regras do banco deixam o Claude ler tudo e só acrescentar anotações abertas, sem mudar nem apagar nada.
+O Claude lê as páginas (dias, listas dos meses, os próximos meses, as tarefas abertas, o significado dos modificadores e as reflexões) e anota tarefas, eventos e notas, num dia, no mês ou num mês à frente, pela função [`supabase/functions/nonetask-mcp`](supabase/functions/nonetask-mcp/mcp.ts). Ela entra com o OAuth do próprio Supabase e usa o token do usuário: as regras do banco deixam o Claude ler tudo e só acrescentar anotações abertas, sem mudar nem apagar nada.
 
 1. No **SQL Editor** do Supabase, rode [`supabase/migrations/20261214000000_claude_adds_bullets.sql`](supabase/migrations/20261214000000_claude_adds_bullets.sql) (pode rodar de novo).
 2. Publique a função (o id do projeto é o `xxxx` de `https://xxxx.supabase.co`):

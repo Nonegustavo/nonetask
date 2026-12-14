@@ -16,8 +16,8 @@ Bullet journal pessoal de um usuário só, em português do Brasil, irmão do No
 ## Dados
 
 - **Local-first.** Tudo é gravado no IndexedDB (Dexie, `src/db`) e sincronizado depois. Gravar sempre por `save`, `patch`, `mutate`, `remove` e `restore` de `src/db/repo.ts`, ou pelas funções de `src/features/journal/store.ts`. Apagar é lógico (`deleted: 1`).
-- **Anotações** (`entries`): cada uma vive num dia (`log: 'daily'`, `date`), na lista de um mês (`monthly`, `month`) ou no futuro (`future`, `month`). Filhas apontam para a mãe (`parentId`) na mesma página.
-- **Migrar é copiar:** a cópia nasce aberta na página nova (`originId`, `migratedFromId`, `migrationCount + 1`) e a original fica marcada `migrated` (ou `scheduled` quando vai para o futuro). A lógica pura fica em `src/features/journal/logic.ts`, com testes.
+- **Anotações** (`entries`): cada uma vive num dia (`log: 'daily'`, `date`), ou na lista de um mês (`monthly`, `month`), inclusive meses à frente. O antigo `future` ainda pode existir nos dados e conta como a lista do mês dele (`isOn`). Filhas apontam para a mãe (`parentId`) na mesma página.
+- **Migrar é copiar:** a cópia nasce aberta na página nova (`originId`, `migratedFromId`, `migrationCount + 1`) e a original fica marcada `migrated` (ou `scheduled` quando vai para um mês à frente). A lógica pura fica em `src/features/journal/logic.ts`, com testes.
 - **Grade da página:** cada linha tem a altura de um quadrado do pontilhado (`--g`, `src/index.css`), os sinais ocupam um quadrado e o recuo anda um quadrado por nível. Linha nova usa `g-line`/`g-cell` para não sair da grade.
 - **Tabela sincronizada nova:** entra em `SYNCED_TABLES` e ganha uma versão nova do Dexie em `src/db/schema.ts`. O esquema só ganha coisas.
 

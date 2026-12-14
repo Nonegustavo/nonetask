@@ -5,7 +5,7 @@ import { publishableKey, supabaseBackend } from './supabase.ts'
 // Synthetic data only.
 const NOW = new Date('2026-12-14T15:00:00Z') // 12:00 of a Monday in Brasília
 
-function fakeBackend(rows: Row[] = [], reflections: Row[] = []) {
+function fakeBackend(rows: Row[] = [], reflections: Row[] = [], settings: Row[] = []) {
   const added: NewRecord[] = []
   const queries: RecordQuery[] = []
   const backend: Backend = {
@@ -14,7 +14,8 @@ function fakeBackend(rows: Row[] = [], reflections: Row[] = []) {
     },
     async records(_token, query) {
       queries.push(query)
-      const list = (query.collection === 'reflections' ? reflections : [...rows, ...added]).filter((row) => {
+      const source = query.collection === 'reflections' ? reflections : query.collection === 'settings' ? settings : [...rows, ...added]
+      const list = source.filter((row) => {
         const d = row.data
         if (query.log && d.log !== query.log) return false
         if (query.from && String(d.date) < query.from) return false
@@ -22,6 +23,7 @@ function fakeBackend(rows: Row[] = [], reflections: Row[] = []) {
         if (query.months && !query.months.includes(String(d.month))) return false
         if (query.fromMonth && String(d.month) < query.fromMonth) return false
         if (query.ids && !query.ids.includes(row.id)) return false
+        if (query.openTasks && (d.type !== 'task' || d.status !== 'open')) return false
         return true
       })
       return list.slice(query.offset, query.offset + query.limit)
@@ -46,6 +48,8 @@ const PAGE: Row[] = [
   entry('e', { log: 'daily', date: '2026-12-13', text: 'Pagar o IPVA', status: 'migrated', order: 0 }),
   entry('f', { log: 'monthly', month: '2026-12', text: 'Renovar o seguro', migrationCount: 2, order: 0 }),
   entry('g', { log: 'future', month: '2027-02', text: 'Viagem', type: 'event', order: 0 }),
+  entry('h', { log: 'monthly', month: '2027-02', text: 'Comprar as malas', order: 1 }),
+  entry('i', { log: 'daily', date: '2027-02-10', text: 'Embarque', type: 'event', time: '07:00', order: 0 }),
 ]
 
 describe('pages', () => {
@@ -75,13 +79,29 @@ describe('ler_paginas', () => {
     expect(result).not.toContain('Viagem')
   })
 
-  it('reads a period and the future log', async () => {
+  it('reads a period and the months ahead, each month’s list and then its dated bullets', async () => {
     const { backend } = fakeBackend(PAGE)
     const result = text(await readPages({ de: '2026-12-13', ate: '2026-12-15', mes: false, futuro: true }, 'good', backend, NOW))
     expect(result).toContain('## domingo, 13/12/2026\n> Pagar o IPVA (migrada)')
     expect(result).toContain('## terça, 15/12/2026\n(página em branco)')
-    expect(result).toContain('## Registro futuro\nfevereiro de 2027:\n  ○ Viagem')
+    expect(result).toContain('fevereiro de 2027:\n  ○ Viagem\n  • Comprar as malas\n  dia 10: ○ 07:00 Embarque')
     expect(result).not.toContain('Renovar o seguro')
+    expect(result).not.toContain('janeiro de 2027:')
+  })
+
+  it('lists every open task with its page', async () => {
+    const { backend } = fakeBackend(PAGE)
+    const result = text(await readPages({ mes: false, abertas: true }, 'good', backend, NOW))
+    expect(result).toContain('## Tarefas abertas (3)\nmês de dezembro de 2026: • Renovar o seguro (migrada 2×)\n14/12/2026: • Comprar pão\nmês de fevereiro de 2027: • Comprar as malas')
+  })
+
+  it('shows the signifiers added in Ajustes, their meaning and the link to a NoneNote note', async () => {
+    const rows = [entry('n', { log: 'daily', date: '2026-12-14', text: 'Gravar o vídeo', priority: true, marks: ['#'], note: { id: 'x', title: 'Roteiro' } })]
+    const settings = [{ id: 'settings', data: { signifiers: [{ symbol: '*', meaning: 'Urgente' }, { symbol: '#', meaning: 'Ideia de vídeo' }] } }]
+    const { backend } = fakeBackend(rows, [], settings)
+    const result = text(await readPages({}, 'good', backend, NOW))
+    expect(result).toContain('Modificadores: * Urgente, ! inspiração, # Ideia de vídeo.')
+    expect(result).toContain('• *# Gravar o vídeo [veio da nota "Roteiro" do NoneNote]')
   })
 
   it('refuses a backwards or too long period', async () => {
@@ -114,7 +134,7 @@ describe('criar_registro', () => {
     expect(added.map((r) => r.data)).toEqual([
       expect.objectContaining({ type: 'event', log: 'daily', date: '2026-12-18', time: '09:30', priority: true, order: 0 }),
       expect.objectContaining({ type: 'task', log: 'monthly', month: '2026-12', order: 1 }),
-      expect.objectContaining({ type: 'task', log: 'future', month: '2027-03', order: 0 }),
+      expect.objectContaining({ type: 'task', log: 'monthly', month: '2027-03', order: 0 }),
     ])
   })
 
@@ -191,6 +211,8 @@ describe('supabaseBackend', () => {
     expect(query).toContain('data->>date=lte.2026-12-14')
     await backend.records('tok', { collection: 'entries', months: ['2026-12', '2027-01'], offset: 0, limit: 10 })
     expect(decodeURIComponent(urls[1])).toContain('data->>month=in.(2026-12,2027-01)')
+    await backend.records('tok', { collection: 'entries', openTasks: true, offset: 0, limit: 10 })
+    expect(decodeURIComponent(urls[2])).toContain('data->>type=eq.task&data->>status=eq.open')
   })
 
   it('takes the publishable key from the function’s environment', () => {

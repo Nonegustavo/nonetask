@@ -41,6 +41,10 @@ export function supabaseBackend(url: string, apikey: string, fetcher: typeof fet
       if (query.months !== undefined) params.append('data->>month', `in.(${query.months.map(safe).join(',')})`)
       if (query.fromMonth !== undefined) params.append('data->>month', `gte.${safe(query.fromMonth)}`)
       if (query.ids !== undefined) params.append('id', `in.(${query.ids.map(safe).join(',')})`)
+      if (query.openTasks) {
+        params.append('data->>type', 'eq.task')
+        params.append('data->>status', 'eq.open')
+      }
       params.set('order', 'id.asc')
       params.set('offset', String(query.offset))
       params.set('limit', String(query.limit))

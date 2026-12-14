@@ -1,7 +1,8 @@
 // The NoneTask connector's side of MCP: Streamable HTTP with plain JSON answers and no sessions, behind
 // OAuth (Supabase Auth's OAuth 2.1 server, the same project as NoneFit and NoneCash). The Supabase calls
 // come in as `Backend`, so the tests run all of this without Deno or the network. Claude reads the pages
-// of the journal (the days, the month's list, the future log and the reviews) and adds bullets, as new
+// of the journal (the days, the months' lists, the months ahead, the open tasks, the signifiers and the
+// reflections) and adds bullets, as new
 // records only: the database's rules (supabase/migrations/20261214000000_claude_adds_bullets.sql) let its
 // token do nothing else.
 import { dayIn, dayText, isClock, isDayKey, shiftDay } from './dates.ts'
@@ -32,7 +33,7 @@ export interface Row<T = Record<string, unknown>> {
 
 /** Records of one collection, not deleted. */
 export interface RecordQuery {
-  collection: 'entries' | 'reflections'
+  collection: 'entries' | 'reflections' | 'settings'
   /** Bullets of one log only: daily, monthly or future. */
   log?: 'daily' | 'monthly' | 'future'
   /** Bullets of the days `from`–`to` (data.date). */
@@ -43,6 +44,8 @@ export interface RecordQuery {
   /** Bullets of this month and the ones after it. */
   fromMonth?: string
   ids?: string[]
+  /** Only the tasks still open. */
+  openTasks?: boolean
   offset: number
   limit: number
 }
@@ -146,9 +149,36 @@ export interface EntryData {
   priority?: boolean
   inspiration?: boolean
   time?: string
+  /** Other signifiers, by their symbol. */
+  marks?: unknown
+  /** The NoneNote note the bullet was sent from. */
+  note?: { id?: unknown; title?: unknown }
   parentId?: string
   order?: number
   migrationCount?: number
+}
+
+/** The signifiers written before a bullet, in the app's order: * and ! first, then the ones added in Ajustes. */
+export function marksOf(data: EntryData): string {
+  const extra = Array.isArray(data.marks) ? data.marks.filter((m): m is string => typeof m === 'string' && m !== '*' && m !== '!') : []
+  return `${data.priority ? '*' : ''}${data.inspiration ? '!' : ''}${extra.join('')}`
+}
+
+/** The signifiers and what each one means, as set in the app's Ajustes. */
+export function legendOf(settings: Record<string, unknown> | undefined): string {
+  const meanings = new Map<string, string>([
+    ['*', 'prioridade'],
+    ['!', 'inspiração'],
+  ])
+  const saved = Array.isArray(settings?.signifiers) ? (settings.signifiers as unknown[]) : []
+  for (const item of saved) {
+    if (!item || typeof item !== 'object') continue
+    const { symbol, meaning } = item as Record<string, unknown>
+    if (typeof symbol !== 'string' || !symbol || symbol.length > 8) continue
+    const text = typeof meaning === 'string' ? meaning.replace(/\s+/g, ' ').trim().slice(0, 60) : ''
+    meanings.set(symbol, text || meanings.get(symbol) || symbol)
+  }
+  return [...meanings].map(([symbol, meaning]) => `${symbol} ${meaning}`).join(', ')
 }
 
 const SIGNS: Record<string, string> = { done: '×', migrated: '>', scheduled: '<' }
@@ -157,7 +187,7 @@ const SIGNS: Record<string, string> = { done: '×', migrated: '>', scheduled: '<
 export function bulletLine(entry: Row<EntryData>, depth: number): string {
   const { data } = entry
   const sign = data.type === 'event' ? '○' : data.type === 'note' ? '–' : (SIGNS[data.status ?? ''] ?? '•')
-  const marks = `${data.priority ? '*' : ''}${data.inspiration ? '!' : ''}`
+  const marks = marksOf(data)
   const status =
     data.type !== 'task'
       ? ''
@@ -171,7 +201,9 @@ export function bulletLine(entry: Row<EntryData>, depth: number): string {
               ? ' (cancelada)'
               : ''
   const carried = data.type === 'task' && data.status === 'open' && (data.migrationCount ?? 0) > 0 ? ` (migrada ${data.migrationCount}×)` : ''
-  return `${'  '.repeat(depth)}${sign} ${marks ? `${marks} ` : ''}${data.time ? `${data.time} ` : ''}${data.text ?? ''}${status}${carried}`
+  const title = typeof data.note?.title === 'string' ? data.note.title.replace(/\s+/g, ' ').trim().slice(0, 80) : ''
+  const note = data.note ? (title ? ` [veio da nota "${title}" do NoneNote]` : ' [veio de uma nota do NoneNote]') : ''
+  return `${'  '.repeat(depth)}${sign} ${marks ? `${marks} ` : ''}${data.time ? `${data.time} ` : ''}${data.text ?? ''}${status}${carried}${note}`
 }
 
 /** A page's bullets in the app's order: each one after its parent, children in their order. */
@@ -194,6 +226,9 @@ export function pageText(entries: Row<EntryData>[]): string[] {
   return lines
 }
 
+/** A bullet of a month's own list: the monthly log, or the older future log (now the same list). */
+const isMonthList = (row: Row): boolean => row.data.log === 'monthly' || row.data.log === 'future'
+
 /** The most days one answer brings, and the most text. */
 export const MAX_DAYS = 62
 export const PAGE_CHARS = 50_000
@@ -212,14 +247,15 @@ export const READ_TOOL = {
   name: 'ler_paginas',
   title: 'Ler páginas',
   description:
-    'Lê o bullet journal do usuário no app NoneTask: as páginas dos dias (o que anotou, as tarefas e o que foi feito), a lista de tarefas do mês, o registro futuro (o que guardou para os meses à frente) e as reflexões de cada dia e mês. Sinais: • tarefa, × feita, > migrada, < agendada para um mês à frente, ○ evento, – nota; * prioridade, ! ideia. Recuo = item dentro do de cima. Os treinos, hábitos e contas que o app mostra vêm do NoneFit e do NoneCash e não estão aqui.',
+    'Lê o bullet journal do usuário no app NoneTask: as páginas dos dias (o que anotou, as tarefas e o que foi feito), a lista de tarefas de cada mês, os próximos 12 meses (a lista de cada mês e o que já tem dia marcado neles), todas as tarefas ainda abertas em qualquer página, e as reflexões de cada dia e mês. Sinais: • tarefa, × feita, > migrada, < agendada para um mês à frente, ○ evento, – nota; antes do sinal vêm os modificadores (* prioridade, ! inspiração e os que ele criou; a resposta traz o significado de cada um). Recuo = item dentro do de cima. [veio da nota …] = enviado de uma nota do NoneNote. Os treinos, hábitos e contas que o app mostra vêm do NoneFit e do NoneCash e não estão aqui.',
   inputSchema: {
     type: 'object',
     properties: {
       de: { type: 'string', pattern: DAY_PATTERN, description: 'O primeiro dia, AAAA-MM-DD. Sem ele, hoje no horário de Brasília.' },
       ate: { type: 'string', pattern: DAY_PATTERN, description: `O último dia, AAAA-MM-DD, até ${MAX_DAYS} dias depois de "de". Sem ele, o mesmo dia de "de".` },
       mes: { type: 'boolean', default: true, description: 'Trazer também a lista de tarefas dos meses do período.' },
-      futuro: { type: 'boolean', default: false, description: 'Trazer também o registro futuro, do mês atual em diante.' },
+      futuro: { type: 'boolean', default: false, description: 'Trazer também os próximos 12 meses: a lista de cada mês e os itens com dia marcado neles.' },
+      abertas: { type: 'boolean', default: false, description: 'Trazer também todas as tarefas ainda abertas, de qualquer dia ou mês, com a página de cada uma.' },
     },
     additionalProperties: false,
   },
@@ -231,8 +267,8 @@ export async function readPages(args: unknown, token: string, backend: Backend, 
   for (const value of [input.de, input.ate]) {
     if (value !== undefined && (typeof value !== 'string' || !isDayKey(value))) return toolError('As datas vão no formato AAAA-MM-DD, como 2026-12-14.')
   }
-  for (const value of [input.mes, input.futuro]) {
-    if (value !== undefined && typeof value !== 'boolean') return toolError('mes e futuro são true ou false.')
+  for (const value of [input.mes, input.futuro, input.abertas]) {
+    if (value !== undefined && typeof value !== 'boolean') return toolError('mes, futuro e abertas são true ou false.')
   }
   const today = dayIn(now)
   const from = (input.de as string | undefined) ?? (input.ate as string | undefined) ?? today
@@ -241,19 +277,25 @@ export async function readPages(args: unknown, token: string, backend: Backend, 
   if (shiftDay(from, MAX_DAYS - 1) < to) return toolError(`São no máximo ${MAX_DAYS} dias por vez; peça o resto em outra chamada.`)
   const withMonth = input.mes !== false
   const withFuture = input.futuro === true
+  const withOpen = input.abertas === true
 
   const days: string[] = []
   for (let day = from; day <= to; day = shiftDay(day, 1)) days.push(day)
   const months = [...new Set(days.map((day) => day.slice(0, 7)))]
   const current = today.slice(0, 7)
+  const ahead = Array.from({ length: 12 }, (_, i) => shiftMonth(current, i + 1))
 
-  let daily: Row[], monthly: Row[], future: Row[], reflections: Row[]
+  let daily: Row[], monthly: Row[], futureLists: Row[], futureDays: Row[], open: Row[], reflections: Row[], settings: Row[]
   try {
-    ;[daily, monthly, future, reflections] = await Promise.all([
+    ;[daily, monthly, futureLists, futureDays, open, reflections, settings] = await Promise.all([
       all(token, backend, { collection: 'entries', log: 'daily', from, to }),
-      withMonth ? all(token, backend, { collection: 'entries', log: 'monthly', months }) : Promise.resolve([]),
-      withFuture ? all(token, backend, { collection: 'entries', log: 'future', fromMonth: current }) : Promise.resolve([]),
+      // A month's list is what was written for it, the older future log's bullets included.
+      withMonth ? all(token, backend, { collection: 'entries', months }) : Promise.resolve([]),
+      withFuture ? all(token, backend, { collection: 'entries', months: ahead }) : Promise.resolve([]),
+      withFuture ? all(token, backend, { collection: 'entries', log: 'daily', from: `${ahead[0]}-01`, to: `${ahead.at(-1)}-31` }) : Promise.resolve([]),
+      withOpen ? all(token, backend, { collection: 'entries', openTasks: true }) : Promise.resolve([]),
       all(token, backend, { collection: 'reflections', ids: [...days.map((day) => `day:${day}`), ...(withMonth ? months.map((month) => `month:${month}`) : [])] }),
+      all(token, backend, { collection: 'settings', ids: ['settings'] }),
     ])
   } catch (error) {
     console.error('nonetask-mcp: read failed', error instanceof Error ? error.message : error)
@@ -272,22 +314,36 @@ export async function readPages(args: unknown, token: string, backend: Backend, 
   }
   if (withMonth) {
     for (const month of months) {
-      const entries = monthly.filter((row) => row.data.month === month) as Row<EntryData>[]
+      const entries = monthly.filter((row) => row.data.month === month && isMonthList(row)) as Row<EntryData>[]
       const lines = [...pageText(entries), ...reflection(`month:${month}`)]
       sections.push([`## Mês de ${monthLabel(month)}`, ...(lines.length ? lines : ['(nenhuma tarefa do mês)'])])
     }
   }
   if (withFuture) {
-    const ahead = [...new Set(future.map((row) => String(row.data.month ?? '')))].filter(isMonthKey).sort()
+    const lines = ahead.flatMap((month) => {
+      const list = pageText(futureLists.filter((row) => row.data.month === month && isMonthList(row)) as Row<EntryData>[])
+      const dated = (futureDays.filter((row) => String(row.data.date ?? '').startsWith(month)) as Row<EntryData>[])
+        .sort((a, b) => String(a.data.date).localeCompare(String(b.data.date)) || String(a.data.time ?? '').localeCompare(String(b.data.time ?? '')) || (a.data.order ?? 0) - (b.data.order ?? 0))
+        .map((row) => `dia ${String(row.data.date).slice(8, 10)}: ${bulletLine(row, 0)}`)
+      return list.length || dated.length ? [`${monthLabel(month)}:`, ...[...list, ...dated].map((line) => `  ${line}`)] : []
+    })
+    sections.push(['## Próximos 12 meses (a lista de cada mês, depois o que tem dia marcado)', ...(lines.length ? lines : ['(nada anotado para os meses à frente)'])])
+  }
+  if (withOpen) {
+    const where = (row: Row<EntryData>) => (row.data.log === 'daily' ? String(row.data.date ?? '') : String(row.data.month ?? ''))
+    const rows = (open as Row<EntryData>[])
+      .filter((row) => row.data.type === 'task' && row.data.status === 'open')
+      .sort((a, b) => where(a).localeCompare(where(b)) || (a.data.order ?? 0) - (b.data.order ?? 0))
     sections.push([
-      '## Registro futuro',
-      ...(ahead.length
-        ? ahead.flatMap((month) => [`${monthLabel(month)}:`, ...pageText(future.filter((row) => row.data.month === month) as Row<EntryData>[]).map((line) => `  ${line}`)])
-        : ['(nada guardado para os meses à frente)']),
+      `## Tarefas abertas (${rows.length})`,
+      ...(rows.length
+        ? rows.map((row) => `${row.data.log === 'daily' && isDayKey(where(row)) ? dayText(where(row)) : isMonthKey(where(row)) ? `mês de ${monthLabel(where(row))}` : '?'}: ${bulletLine(row, 0)}`)
+        : ['(nenhuma tarefa aberta)']),
     ])
   }
 
-  const lead = `NoneTask, ${from === to ? dayText(from) : `de ${dayText(from)} a ${dayText(to)}`}. Hoje é ${dayLabel(today)} no horário de Brasília.`
+  const legend = `Modificadores: ${legendOf(settings.find((row) => row.id === 'settings')?.data)}.`
+  const lead = `NoneTask, ${from === to ? dayText(from) : `de ${dayText(from)} a ${dayText(to)}`}. Hoje é ${dayLabel(today)} no horário de Brasília. ${legend}`
   let text = [lead, ...sections.map((section) => section.join('\n'))].join('\n\n')
   if (text.length > PAGE_CHARS) text = `${text.slice(0, PAGE_CHARS)}\n\n(Resposta cortada: peça um período menor.)`
   return toolText(text)
@@ -305,7 +361,7 @@ export const ADD_TOOL = {
   name: 'criar_registro',
   title: 'Criar ou agendar no NoneTask',
   description:
-    'Anota uma tarefa, um evento ou uma nota no bullet journal do usuário (app NoneTask), como a anotação rápida do app: na página de um dia, na lista de tarefas do mês atual, ou guardada para um mês à frente (registro futuro). Use quando ele pedir para anotar, lembrar, agendar ou planejar algo. Sem dia nem mês, vai para a página de hoje. Depois, conte onde ficou. Concluir, editar, migrar ou apagar é no app.',
+    'Anota uma tarefa, um evento ou uma nota no bullet journal do usuário (app NoneTask), como a anotação rápida do app: na página de um dia, ou na lista de tarefas de um mês (o atual ou um mês à frente). Use quando ele pedir para anotar, lembrar, agendar ou planejar algo. Sem dia nem mês, vai para a página de hoje. Depois, conte onde ficou. Concluir, editar, migrar ou apagar é no app.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -315,7 +371,7 @@ export const ADD_TOOL = {
       mes: {
         type: 'string',
         pattern: MONTH_PATTERN,
-        description: `Sem dia: o mês, AAAA-MM. O mês atual põe na lista de tarefas do mês; um mês à frente (até ${MAX_MONTHS_AHEAD}), no registro futuro.`,
+        description: `Sem dia: o mês, AAAA-MM, para pôr na lista de tarefas desse mês (o atual ou até ${MAX_MONTHS_AHEAD} à frente). No app, os meses à frente aparecem na página Futuro.`,
       },
       hora: { type: 'string', pattern: CLOCK_PATTERN, description: 'A hora, HH:MM, de um evento ou de uma tarefa com horário.' },
       prioridade: { type: 'boolean', default: false, description: 'Marca com * (importante).' },
@@ -345,13 +401,14 @@ export async function addBullet(args: unknown, token: string, backend: Backend, 
 
   const today = dayIn(now)
   const current = today.slice(0, 7)
-  let place: { log: 'daily'; date: string } | { log: 'monthly' | 'future'; month: string }
+  let place: { log: 'daily'; date: string } | { log: 'monthly'; month: string }
   if (input.mes !== undefined) {
     const month = input.mes
     if (typeof month !== 'string' || !isMonthKey(month)) return toolError('O mês vai no formato AAAA-MM, como 2027-01.')
     if (month < current) return toolError(`${monthLabel(month)} já passou. Para um dia que passou, use dia.`)
     if (month > shiftMonth(current, MAX_MONTHS_AHEAD)) return toolError(`Só dá para guardar até ${MAX_MONTHS_AHEAD} meses à frente.`)
-    place = { log: month === current ? 'monthly' : 'future', month }
+    // A month ahead is that month's own list, as the app keeps it now.
+    place = { log: 'monthly', month }
   } else {
     const day = input.dia ?? today
     if (typeof day !== 'string' || !isDayKey(day)) return toolError('O dia vai no formato AAAA-MM-DD, como 2026-12-14.')
@@ -366,7 +423,7 @@ export async function addBullet(args: unknown, token: string, backend: Backend, 
     siblings =
       place.log === 'daily'
         ? await all(token, backend, { collection: 'entries', log: 'daily', from: place.date, to: place.date })
-        : await all(token, backend, { collection: 'entries', log: place.log, months: [place.month] })
+        : (await all(token, backend, { collection: 'entries', months: [place.month] })).filter(isMonthList)
   } catch (error) {
     console.error('nonetask-mcp: read before add failed', error instanceof Error ? error.message : error)
     return toolError(RETRY)
@@ -399,9 +456,9 @@ export async function addBullet(args: unknown, token: string, backend: Backend, 
   const where =
     place.log === 'daily'
       ? `na página de ${dayLabel(place.date)}${place.date === today ? ' (hoje)' : ''}`
-      : place.log === 'monthly'
+      : place.month === current
         ? `na lista de tarefas de ${monthLabel(place.month)}`
-        : `no registro futuro, em ${monthLabel(place.month)}`
+        : `na lista de tarefas de ${monthLabel(place.month)} (no app, na página Futuro)`
   const what = `${TYPE_NAMES[type]} "${text}"${time ? ` às ${time}` : ''}${priority ? ', com prioridade' : ''}, ${where}`
   return toolText(fresh ? `Anotado: ${what}. Aparece no app na próxima sincronização.` : `Já estava anotado: ${what}. Nada foi repetido.`)
 }
@@ -428,7 +485,7 @@ const rpcError = (id: Id, code: number, message: string) => ({ jsonrpc: '2.0', i
 const rpcResult = (id: Id, result: unknown) => ({ jsonrpc: '2.0', id, result })
 
 export const INSTRUCTIONS =
-  'Dados do NoneTask, o bullet journal pessoal do usuário: as páginas dos dias, a lista de tarefas do mês e o registro futuro. Para saber o que ele tem para fazer, o que anotou ou fez num dia, leia com ler_paginas. Quando ele pedir para anotar, lembrar, agendar ou planejar algo no NoneTask, use criar_registro.'
+  'Dados do NoneTask, o bullet journal pessoal do usuário: as páginas dos dias, a lista de tarefas de cada mês e os meses à frente. Para saber o que ele tem para fazer, o que anotou ou fez num dia, leia com ler_paginas (abertas: true traz todas as tarefas ainda abertas). Quando ele pedir para anotar, lembrar, agendar ou planejar algo no NoneTask, use criar_registro.'
 
 async function answer(message: Message, token: string, backend: Backend, now: Date): Promise<object | undefined> {
   const isRequest = typeof message.id === 'string' || typeof message.id === 'number'
