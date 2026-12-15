@@ -1,6 +1,6 @@
-import { ChevronLeft, ChevronRight, NotebookPen } from 'lucide-react'
-import { useCallback } from 'react'
-import { useSearchParams } from 'react-router'
+import { ChevronLeft, ChevronRight, NotebookPen, Search } from 'lucide-react'
+import { useCallback, useEffect } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
 import { DayPager } from '../../components/DayPager'
 import { Button, IconButton, Page } from '../../components/ui'
 import { usePage } from '../../db/hooks'
@@ -11,6 +11,7 @@ import { Bullets } from './Bullets'
 import type { JournalPage } from './logic'
 import { QuickAdd } from './QuickAdd'
 import { ReflectionCard } from './Reflection'
+import { ensureRepeats } from './store'
 
 /**
  * The day's page, as a sheet of the dot-grid notebook: the date at the top, what the other apps bring
@@ -20,6 +21,7 @@ import { ReflectionCard } from './Reflection'
 export default function TodayPage() {
   const today = useToday()
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   // The app's shortcut ("Anotar") opens here with the field ready.
   const quickNote = params.get('anotar') === '1'
   // Another screen (a day of the month's calendar) opens a day as ?dia=AAAA-MM-DD.
@@ -50,6 +52,9 @@ export default function TodayPage() {
       tone="today"
       actions={
         <>
+          <IconButton label="Procurar" onClick={() => navigate('/busca')}>
+            <Search size={19} />
+          </IconButton>
           <IconButton label="Dia anterior" onClick={() => turn(shiftDay(day, -1))}>
             <ChevronLeft size={20} />
           </IconButton>
@@ -75,6 +80,11 @@ export default function TodayPage() {
 function DayPaper({ day, today, autoFocus }: { day: DayKey; today: DayKey; autoFocus: boolean }) {
   const page: JournalPage = { log: 'daily', date: day }
   const entries = usePage(page)
+  // The repeating bullets of today, or of a day ahead being planned, are written on its page. A day
+  // that passed keeps what it had.
+  useEffect(() => {
+    if (day >= today) void ensureRepeats(day)
+  }, [day, today])
   return (
     <article className="paper min-h-[calc(var(--g)*22)]" aria-label={formatDay(day)}>
       <header className="mb-(--g)">

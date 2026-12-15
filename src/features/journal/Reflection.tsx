@@ -1,9 +1,15 @@
+import { Shuffle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Card } from '../../components/ui'
-import { useReflection } from '../../db/hooks'
+import { useReflection, useSettings } from '../../db/hooks'
+import { questionFor, questionsOf } from './questions'
 import { reflectionId, saveReflection } from './store'
 
-/** A few free lines about a day or a month, saved a moment after typing stops. */
+/**
+ * A few free lines about a day or a month, saved a moment after typing stops. A question sits above
+ * them to help (Ajustes can turn it off); while nothing is written, another one can be asked for. The
+ * question goes with the text, so it is read with the answer later.
+ */
 export function ReflectionCard({
   page,
   title,
@@ -16,6 +22,9 @@ export function ReflectionCard({
 }) {
   const id = reflectionId(page)
   const stored = useReflection(id)
+  const settings = useSettings()
+  const questions = questionsOf(settings)
+  const [shift, setShift] = useState(0)
   const [text, setText] = useState<string>()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const pending = useRef<string>(undefined)
@@ -38,15 +47,38 @@ export function ReflectionCard({
   )
 
   const value = text ?? stored?.text ?? ''
+  const list = 'date' in page ? questions.day : questions.month
+  // What was answered keeps its question; an empty page shows the day's (or the one asked for).
+  const question = value.trim() && stored?.question ? stored.question : questions.on ? questionFor(id, list, shift) : undefined
+  const asked = useRef(question)
+  asked.current = question
+
   function change(next: string) {
     setText(next)
     pending.current = next
     clearTimeout(timer.current)
     timer.current = setTimeout(() => {
       pending.current = undefined
-      void saveReflection(page, next)
+      void saveReflection(page, next, next.trim() ? asked.current : undefined)
     }, 600)
   }
+
+  const prompt = question && (
+    <div className="flex items-start gap-1">
+      <p className={onPaper ? 'g-line min-w-0 flex-1 text-sm text-ink-2 italic' : 'min-w-0 flex-1 text-sm text-ink-2 italic'}>{question}</p>
+      {!value.trim() && list.length > 1 && (
+        <button
+          type="button"
+          aria-label="Outra pergunta"
+          title="Outra pergunta"
+          onClick={() => setShift((n) => n + 1)}
+          className="g-cell shrink-0 rounded-md text-muted hover:bg-surface-2 hover:text-ink"
+        >
+          <Shuffle size={14} />
+        </button>
+      )}
+    </div>
+  )
 
   if (onPaper) {
     // As many lines as the text takes, and one more to go on writing; each one a row of the grid.
@@ -54,6 +86,7 @@ export function ReflectionCard({
     return (
       <section>
         <h2 className="g-line text-sm font-semibold text-ink-2">{title}</h2>
+        {prompt}
         <textarea
           value={value}
           onChange={(event) => change(event.target.value)}
@@ -69,6 +102,7 @@ export function ReflectionCard({
 
   return (
     <Card title={title}>
+      {prompt && <div className="mb-2">{prompt}</div>}
       <textarea
         value={value}
         onChange={(event) => change(event.target.value)}

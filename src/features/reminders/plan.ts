@@ -1,0 +1,61 @@
+import type { DayKey, Entry } from '../../db/types'
+import { dayRange, dayTime, shiftDay } from '../../lib/dates'
+import { instanceId, occurrences } from '../journal/repeat'
+
+/** How many days ahead the phone keeps reminders set, so they ring even if the app isn't opened. */
+export const AHEAD_DAYS = 7
+
+/** Android keeps a limited number of alarms per app: the nearest ones are enough. */
+const MAX_REMINDERS = 64
+
+/** A reminder to set on the phone. */
+export interface Reminder {
+  /** The notification's number, from `key`: the same bullet always gets the same one. */
+  id: number
+  /** The bullet's id (or the id its repeating copy will have). */
+  key: string
+  at: number
+  title: string
+  body: string
+  day: DayKey
+}
+
+/** A positive 31-bit number from a text (FNV-1a), never 0. */
+export function notificationId(key: string): number {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return (hash & 0x7fffffff) || 1
+}
+
+/** "14:30 · evento", "14:30 · tarefa, daqui a 10 min". */
+function body(entry: Pick<Entry, 'type'>, time: string, before: number): string {
+  const kind = entry.type === 'event' ? 'evento' : 'tarefa'
+  return before > 0 ? `${time} · ${kind}, daqui a ${before} min` : `${time} · ${kind}`
+}
+
+/**
+ * The reminders to have set now: each open task or event with a time on a day from today on (within
+ * `AHEAD_DAYS`), and the repeating ones that will be written on those days, `before` minutes ahead of
+ * their time and still to come. Nearest first.
+ */
+export function reminderPlan(entries: Entry[], sources: Entry[], now: number, today: DayKey, before: number): Reminder[] {
+  const last = shiftDay(today, AHEAD_DAYS)
+  const reminders: Reminder[] = []
+  const add = (entry: Entry, key: string, day: DayKey) => {
+    if (!entry.time || (entry.type !== 'task' && entry.type !== 'event')) return
+    const at = dayTime(day, entry.time) - before * 60_000
+    if (at <= now) return
+    reminders.push({ id: notificationId(key), key, at, title: entry.text, body: body(entry, entry.time, before), day })
+  }
+  for (const entry of entries) {
+    if (entry.deleted || entry.status !== 'open' || entry.log !== 'daily' || !entry.date) continue
+    if (entry.date < today || entry.date > last) continue
+    add(entry, entry.id, entry.date)
+  }
+  const written = new Set(entries.map((e) => e.id))
+  for (const { source, day } of occurrences(sources, dayRange(today, last), written)) add(source, instanceId(source.id, day), day)
+  return reminders.sort((a, b) => a.at - b.at).slice(0, MAX_REMINDERS)
+}

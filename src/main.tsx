@@ -4,6 +4,9 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { bundleStarted, switchBundle } from './ota/boot'
+import { startDaily } from './features/journal/daily'
+import { startReminders } from './features/reminders/native'
+import { startWidgetSync } from './features/widget/sync'
 import { startSync } from './sync/controller'
 import './index.css'
 
@@ -13,6 +16,10 @@ async function boot() {
   if (await switchBundle().catch(() => false)) return
 
   startSync()
+  // Today's repeating bullets, the phone's alarms for the bullets with a time, and the home-screen widget.
+  startDaily()
+  startReminders()
+  startWidgetSync()
   // All data lives in IndexedDB first; ask the browser not to evict it under storage pressure.
   void navigator.storage?.persist?.()
 

@@ -6,4 +6,7 @@
     <string name="custom_url_scheme">io.github.nonegustavo.nonetask</string>
     <string name="shortcut_note">Anotar</string>
     <string name="shortcut_note_long">Anotar no dia</string>
+    <string name="widget_today">Hoje</string>
+    <string name="widget_open_app">Abra o app para mostrar o dia</string>
+    <string name="widget_description">A página de hoje, com um botão para anotar</string>
 </resources>

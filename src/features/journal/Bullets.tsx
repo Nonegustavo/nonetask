@@ -1,3 +1,4 @@
+import { Repeat } from 'lucide-react'
 import { useState } from 'react'
 import { useGridSnap } from '../../components/gridSnap'
 import { SkeletonLines, cx } from '../../components/ui'
@@ -99,6 +100,9 @@ function BulletRow({
           <span className="ml-2 rounded-full bg-[var(--tone-review)]/15 px-2 py-0.5 align-middle text-xs leading-none font-medium whitespace-nowrap text-[var(--tone-review)]">
             adiada {entry.migrationCount}×
           </span>
+        )}
+        {(entry.repeat || entry.seriesId) && (
+          <Repeat size={13} aria-label="Repete" className="ml-1.5 inline align-[-1px] text-muted" />
         )}
       </button>
       {entry.note && <NoteLink note={entry.note} />}

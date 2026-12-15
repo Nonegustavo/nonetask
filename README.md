@@ -6,7 +6,10 @@ Bullet journal pessoal: anotar o dia em listas rápidas, cuidar do mês e guarda
 
 - **Hoje:** a página do dia, sobre o pontilhado, e deslizando para o lado passa para o dia anterior ou o seguinte. Cada linha é uma anotação rápida: o sinal antes da caixa diz o tipo (tocar troca entre tarefa, evento e nota), ou se digita `. `, `o `, `- `; um evento ganha um campo de hora à parte. Os modificadores (`*` prioridade, `!` inspiração e os criados nos Ajustes) ficam na coluna antes do sinal: tocar no espaço vazio ali põe um, ou se digita o símbolo no começo da linha. Tocar no sinal da tarefa marca como feita. Item enviado de uma nota do NoneNote tem um ícone no fim da linha que abre a nota.
 - **Dos outros apps:** os treinos do dia e os hábitos do NoneFit, e as contas do NoneCash que vencem no dia, aparecem no topo da página. Marcar um hábito ou pagar uma conta ali marca também no app dele, e o que for marcado lá aparece aqui na próxima sincronização. Treinos só se leem (o NoneFit publica a agenda quando é aberto), e conta em débito automático ou no crédito se paga sozinha no NoneCash.
-- **Revisão:** o que ficou aberto em dias ou meses que passaram aparece um de cada vez: já fiz, não vale mais, ou levar para hoje, amanhã, este mês ou um mês à frente. Levar uma tarefa copia ela para a página nova e marca a antiga com `>` (ou `<` quando vai para o futuro). Tarefa levada muitas vezes ganha uma marca de adiada.
+- **Repetir:** uma tarefa ou evento do dia pode se repetir todo dia, nos dias úteis (sem os feriados nacionais), em dias da semana ou todo mês. A cópia de cada dia aparece na página quando o dia chega (ou quando se abre um dia à frente), e a que ficar aberta não vai para a Revisão.
+- **Lembretes:** no app do Android, tarefa e evento com hora tocam uma notificação na hora, ou alguns minutos antes (Ajustes > Lembretes). O celular guarda os da próxima semana, então tocam mesmo com o app fechado.
+- **Busca:** a lupa no Hoje procura em todas as páginas (anotações e reflexões), sem ligar para acentos; "Abertas" mostra só as tarefas por fazer. Tocar num resultado abre a página dele.
+- **Revisão:** o que ficou aberto em dias ou meses que passaram aparece um de cada vez: já fiz, não vale mais, ou levar para hoje, amanhã, este mês ou um mês à frente. Levar uma tarefa copia ela para a página nova e marca a antiga com `>` (ou `<` quando vai para o futuro). Tarefa levada muitas vezes ganha uma marca de adiada. Embaixo ficam a reflexão do dia e, no fim e no começo do mês, a do mês, cada uma com uma pergunta para começar (dá para trocar a pergunta, mudar a lista ou desligar nos Ajustes).
 - **Mês:** a página do mês, deslizando para o lado para trocar de mês: o calendário (uma linha por dia com o resumo do que tem nele, ou em semanas), a lista de tarefas do mês e a reflexão. Tocar num dia abre a página dele.
 - **Futuro:** os próximos 12 meses, lidos dos próprios meses: a lista de cada mês e depois o que já tem dia marcado. Tocar no mês abre a página dele.
 
@@ -67,7 +70,7 @@ Cada push na `main` publica o site em https://nonegustavo.github.io/nonetask/ e 
 
 ## App Android
 
-O app é o mesmo código web dentro do Capacitor (`android/`), com um atalho no ícone para anotar direto no dia.
+O app é o mesmo código web dentro do Capacitor (`android/`), com um atalho no ícone para anotar direto no dia e um widget para a tela inicial com a página de hoje e um botão de anotar (o app manda a semana à frente, então o widget vira o dia sozinho).
 
 1. `npm run build:android`
 2. Abra `android/` no Android Studio, ou rode `./gradlew assembleDebug` em `android/` com o Java do Android Studio.
@@ -77,4 +80,4 @@ Depois disso, mudanças só no código web chegam ao celular sozinhas pelo site.
 
 ## Ainda por vir
 
-Widget do dia no Android, lembretes no horário da anotação, rotinas e coleções (listas soltas).
+Coleções (listas soltas).

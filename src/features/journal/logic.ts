@@ -244,13 +244,16 @@ const KIND_ORDER: Record<ReviewKind, number> = { future: 0, month: 1, day: 2 }
 /**
  * What the review goes through, one by one: open tasks of days before today, and open tasks of earlier
  * months' lists (what the older future log kept counts as its month's list: it comes up once the month
- * has passed, like the rest of it). The oldest first.
+ * has passed, like the rest of it). Repeating tasks stay out: the next day brings a new copy. The oldest
+ * first.
  */
 export function reviewQueue(entries: Entry[], today: DayKey): ReviewItem[] {
   const month = monthOf(today)
   const items: ReviewItem[] = []
   for (const entry of entries) {
     if (entry.deleted || entry.status !== 'open') continue
+    // A repeating task comes back on its own: a day it was missed is not carried along.
+    if (entry.repeat || entry.seriesId) continue
     if (entry.log === 'daily' && entry.type === 'task' && entry.date && entry.date < today) items.push({ entry, kind: 'day' })
     else if ((entry.log === 'monthly' || entry.log === 'future') && entry.type === 'task' && entry.month && entry.month < month)
       items.push({ entry, kind: 'month' })

@@ -10,6 +10,7 @@ const ReviewPage = lazy(() => import('./features/journal/ReviewPage'))
 const MonthPage = lazy(() => import('./features/journal/MonthPage'))
 const FuturePage = lazy(() => import('./features/journal/FuturePage'))
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'))
+const SearchPage = lazy(() => import('./features/search/SearchPage'))
 
 const router = createHashRouter([
   {
@@ -22,6 +23,7 @@ const router = createHashRouter([
       { path: 'mes', element: <MonthPage /> },
       { path: 'futuro', element: <FuturePage /> },
       { path: 'ajustes', element: <SettingsPage /> },
+      { path: 'busca', element: <SearchPage /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

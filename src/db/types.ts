@@ -32,6 +32,36 @@ export interface Settings extends Synced {
   /** The signifiers and what each means; * and ! are always there (their meaning can change). */
   signifiers?: Signifier[]
   calendarView?: CalendarView
+  /** Reminders at the time of a bullet (Android app): off, or how many minutes before. Undefined: at the time. */
+  reminders?: ReminderSetting
+  /** The questions that help the reflection of a day and of a month; off hides them. */
+  questions?: QuestionSetting
+}
+
+export interface ReminderSetting {
+  on: boolean
+  /** Minutes before the bullet's time. */
+  before: number
+}
+
+export interface QuestionSetting {
+  on: boolean
+  /** One question per line; empty uses the app's own list. */
+  day?: string[]
+  month?: string[]
+}
+
+/**
+ * How a bullet repeats, kept on the first one (the series' source): every day, on business days, on some
+ * weekdays (0 = Sunday), or each month on the source's day. A copy appears on each day it falls on, from
+ * `from` on.
+ */
+export interface Repeat {
+  every: 'day' | 'weekdays' | 'week' | 'month'
+  /** For 'week': the weekdays, 0 (Sunday) to 6. */
+  days?: number[]
+  /** The first day copies can appear (the day the repetition was set, or the source's day). */
+  from: DayKey
 }
 
 /** The three kinds of bullet: a task (•), an event (○) and a note (–). */
@@ -49,13 +79,13 @@ export type EntryLog = 'daily' | 'monthly' | 'future'
  */
 export type EntryStatus = 'open' | 'done' | 'migrated' | 'scheduled' | 'cancelled'
 
-/** One bullet. */
 /** A note of the NoneNote app. */
 export interface NoteRef {
   id: string
   title: string
 }
 
+/** One bullet. */
 export interface Entry extends Synced {
   type: EntryType
   text: string
@@ -87,6 +117,10 @@ export interface Entry extends Synced {
   migrationCount: number
   /** When it was done or dropped (ms). */
   closedAt?: number
+  /** On the first bullet of a series: how it repeats. */
+  repeat?: Repeat
+  /** On a copy of a repeating bullet: the id of the series' first bullet. */
+  seriesId?: string
 }
 
 /** What was written in the review of a day or of a month: id is `day:AAAA-MM-DD` or `month:AAAA-MM`. */
@@ -94,4 +128,6 @@ export interface Reflection extends Synced {
   date?: DayKey
   month?: MonthKey
   text: string
+  /** The question the text answers, when one was shown. */
+  question?: string
 }

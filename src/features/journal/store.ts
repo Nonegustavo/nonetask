@@ -1,10 +1,11 @@
 import { notifyLocalChange } from '../../db/events'
 import { mutate, save } from '../../db/repo'
 import { db, type NoneTaskDB } from '../../db/schema'
-import type { Entry, EntryStatus, Reflection } from '../../db/types'
+import type { DayKey, Entry, EntryStatus, Reflection, Repeat } from '../../db/types'
 import { newId } from '../../lib/ids'
 import { markChange } from './marks'
 import { indent, isOn, migration, nextOrder, outdent, placeOf, type JournalPage, type Move, type QuickEntry } from './logic'
+import { fallsOn, instanceId, repeatCopy } from './repeat'
 
 const alivePage = async (page: JournalPage, database: NoneTaskDB) =>
   (page.log === 'daily'
@@ -104,6 +105,58 @@ export async function outdentEntry(page: JournalPage, id: string, database: None
 export const reflectionId = (page: { date: string } | { month: string }): string =>
   'date' in page ? `day:${page.date}` : `month:${page.month}`
 
-export async function saveReflection(page: { date: string } | { month: string }, text: string, database: NoneTaskDB = db): Promise<Reflection> {
-  return save(database.reflections, { id: reflectionId(page), ...page, text })
+export async function saveReflection(
+  page: { date: string } | { month: string },
+  text: string,
+  question?: string,
+  database: NoneTaskDB = db,
+): Promise<Reflection> {
+  return save(database.reflections, { id: reflectionId(page), ...page, text, ...(question && { question }) })
+}
+
+/** The bullets that repeat (the first of each series), not deleted. */
+export const repeatingSources = (database: NoneTaskDB = db): Promise<Entry[]> =>
+  database.entries.filter((e) => !!e.repeat && !e.deleted).toArray()
+
+/**
+ * Writes the copies of the repeating bullets that fall on `day` and aren't there yet, at the end of the
+ * day's page. A copy that was deleted stays deleted. Returns how many were written.
+ */
+export async function ensureRepeats(day: DayKey, database: NoneTaskDB = db): Promise<number> {
+  const written = await database.transaction('rw', database.entries, async () => {
+    const sources = (await repeatingSources(database)).filter((source) => fallsOn(source, day))
+    if (sources.length === 0) return 0
+    const existing = await database.entries.bulkGet(sources.map((source) => instanceId(source.id, day)))
+    const missing = sources.filter((_, i) => !existing[i])
+    if (missing.length === 0) return 0
+    let order = nextOrder((await alivePage({ log: 'daily', date: day }, database)).filter((e) => !e.parentId))
+    // A fresh copy carries the oldest possible time: when another device already wrote (and maybe
+    // ticked) the same copy, its version wins on both sides of the sync instead of this blank one.
+    await database.entries.bulkPut(missing.map((source) => ({ ...repeatCopy(source, day, order++), updatedAt: 1, deleted: 0 as const, dirty: 1 as const })))
+    return missing.length
+  })
+  if (written > 0) notifyLocalChange()
+  return written
+}
+
+/**
+ * Makes a bullet repeat, changes how, or stops it (`repeat` undefined). On a copy, it is the series'
+ * first bullet that changes. The copies already written for the days after `today` that are still open
+ * go away, so the next ones follow the new rule.
+ */
+export async function setRepeat(id: string, repeat: Omit<Repeat, 'from'> | undefined, today: DayKey, database: NoneTaskDB = db): Promise<void> {
+  await database.transaction('rw', database.entries, async () => {
+    const entry = await database.entries.get(id)
+    if (!entry) return
+    const sourceId = entry.seriesId ?? entry.id
+    const source = entry.seriesId ? await database.entries.get(entry.seriesId) : entry
+    const now = Date.now()
+    if (source) {
+      const from = source.repeat?.from ?? (source.date && source.date > today ? source.date : today)
+      await database.entries.put({ ...source, repeat: repeat && { ...repeat, from }, updatedAt: now, dirty: 1 })
+    }
+    const later = await database.entries.where('date').above(today).filter((e) => e.seriesId === sourceId && e.status === 'open' && !e.deleted).toArray()
+    await database.entries.bulkPut(later.map((e) => ({ ...e, deleted: 1 as const, updatedAt: now, dirty: 1 as const })))
+  })
+  notifyLocalChange()
 }

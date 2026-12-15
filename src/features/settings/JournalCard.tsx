@@ -5,8 +5,9 @@ import { useSettings } from '../../db/hooks'
 import { updateSettings } from '../../db/settings'
 import type { Signifier } from '../../db/types'
 import { BUILT_IN, isMarkSymbol, signifiersOf } from '../journal/marks'
+import { QuestionsField } from './QuestionsField'
 
-/** How the journal behaves: when a task carried along too often starts to stand out, and the signifiers. */
+/** How the journal behaves: when a task carried along too often starts to stand out, the signifiers and the reflection's questions. */
 export function JournalCard() {
   const { staleAfter } = useSettings()
   return (
@@ -22,6 +23,7 @@ export function JournalCard() {
           </Select>
         </Field>
         <Signifiers />
+        <QuestionsField />
       </div>
     </Card>
   )

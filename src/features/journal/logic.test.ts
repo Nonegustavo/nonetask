@@ -174,6 +174,12 @@ describe('reviewQueue', () => {
       [yesterday.id, 'day'],
     ])
   })
+
+  it('leaves out repeating bullets and their copies: a new one comes on its own', () => {
+    const source = entry({ date: '2026-12-10', repeat: { every: 'day', from: '2026-12-10' } })
+    const copy = entry({ date: '2026-12-12', seriesId: source.id })
+    expect(reviewQueue([source, copy], '2026-12-13')).toEqual([])
+  })
 })
 
 describe('futureMonths', () => {

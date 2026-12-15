@@ -11,6 +11,7 @@ import { monthLabel, monthOf } from '../../lib/months'
 import { useToday } from '../../lib/useToday'
 import { futureMonths, LOG_LABEL, parseQuick, quickText, type JournalPage, type QuickEntry } from './logic'
 import { entryMarks, extraSymbols, signifiersOf } from './marks'
+import { RepeatField } from './RepeatField'
 import { editEntry, indentEntry, migrate, outdentEntry, setStatus } from './store'
 
 /** Whether a bullet can still be carried to another page: an open task, or an event the future log kept. */
@@ -97,6 +98,7 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
             })}
           </div>
         </div>
+        {entry.log === 'daily' && entry.type !== 'note' && <RepeatField entry={entry} />}
         {changed && (
           <Button type="submit" variant="primary" className="w-full">
             Salvar

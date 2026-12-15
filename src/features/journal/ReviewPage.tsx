@@ -2,12 +2,15 @@ import { Check, RotateCcw, X } from 'lucide-react'
 import { Button, Page, SkeletonCard } from '../../components/ui'
 import { useReview } from '../../db/hooks'
 import { tapFeedback } from '../../lib/haptics'
+import { monthLabel, monthOf, shiftMonth } from '../../lib/months'
+import { useToday } from '../../lib/useToday'
 import { MigrateActions, whereLabel } from './EntrySheet'
 import { LineText } from './Bullets'
 import { SummaryItem } from './DaySummary'
 import type { ReviewKind } from './logic'
 import { MarkText } from './Marks'
 import { entryMarks } from './marks'
+import { ReflectionCard } from './Reflection'
 import { Sign, signShape } from './Sign'
 import { setStatus } from './store'
 
@@ -94,6 +97,27 @@ export default function ReviewPage() {
           )}
         </article>
       )}
+      {queue && <Thinking />}
     </Page>
+  )
+}
+
+/**
+ * After deciding what was left open, the day's reflection with its question; near the turn of the month
+ * (from the 25th to the 5th), the month's too: the month ending, or the one that just ended.
+ */
+function Thinking() {
+  const today = useToday()
+  const day = Number(today.slice(8, 10))
+  const month = day >= 25 ? monthOf(today) : day <= 5 ? shiftMonth(monthOf(today), -1) : undefined
+  return (
+    <article className="paper" aria-label="Para pensar">
+      <ReflectionCard page={{ date: today }} title="Reflexão de hoje" onPaper />
+      {month && (
+        <div className="mt-(--g)">
+          <ReflectionCard page={{ month }} title={`Reflexão de ${monthLabel(month).replace(/ de \d+$/, '')}`} onPaper />
+        </div>
+      )}
+    </article>
   )
 }
