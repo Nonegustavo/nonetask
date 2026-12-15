@@ -40,6 +40,22 @@ export function siblingSpans(lines: Line[], id: string): { id: string; last: str
   return spans
 }
 
+/**
+ * A place among the siblings on screen (`shown`, with done bullets hidden) as a place among all of them:
+ * before the sibling it was dropped above, or just after the last one showing.
+ */
+export function fullIndex(all: Line[], shown: Line[], id: string, index: number): number {
+  const everyOther = siblingSpans(all, id)
+    .map((span) => span.id)
+    .filter((other) => other !== id)
+  const shownOthers = siblingSpans(shown, id)
+    .map((span) => span.id)
+    .filter((other) => other !== id)
+  if (shownOthers.length === everyOther.length || shownOthers.length === 0) return index
+  if (index < shownOthers.length) return everyOther.indexOf(shownOthers[index])
+  return everyOther.indexOf(shownOthers.at(-1)!) + 1
+}
+
 export interface Dragging {
   id: string
   /** How far the line has moved with the finger. */

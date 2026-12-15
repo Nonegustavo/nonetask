@@ -9,7 +9,7 @@ import { QuestionsField } from './QuestionsField'
 
 /** How the journal behaves: when a task carried along too often starts to stand out, the signifiers and the reflection's questions. */
 export function JournalCard() {
-  const { staleAfter } = useSettings()
+  const { staleAfter, hideDone } = useSettings()
   return (
     <Card title="Diário">
       <div className="space-y-5">
@@ -20,6 +20,12 @@ export function JournalCard() {
                 {n} vezes
               </option>
             ))}
+          </Select>
+        </Field>
+        <Field label="Tarefas concluídas" hint="Ocultas, as tarefas e os eventos concluídos saem das páginas. O olho no alto da página do dia troca isso também.">
+          <Select value={hideDone ? 'hide' : 'show'} onChange={(event) => void updateSettings(() => ({ hideDone: event.target.value === 'hide' }))}>
+            <option value="show">Mostrar, com ×</option>
+            <option value="hide">Ocultar</option>
           </Select>
         </Field>
         <Signifiers />
@@ -46,7 +52,7 @@ function Signifiers() {
   const problem = !typed
     ? undefined
     : !isMarkSymbol(typed)
-      ? 'Use um só símbolo, sem letra, número nem os sinais dos bullets (• ○ – × > <).'
+      ? 'Use um só símbolo, sem letra, número nem os sinais dos bullets (• ◦ – × > <).'
       : list.some((s) => s.symbol === typed)
         ? 'Esse símbolo já está na lista.'
         : undefined

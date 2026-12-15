@@ -39,6 +39,8 @@ export interface Settings extends Synced {
   questions?: QuestionSetting
   /** Which days are holidays besides the national ones (Carnaval, the state's, cities', one's own). */
   holidays?: Partial<HolidaySettings>
+  /** Done tasks and events left off the pages (true), or shown, crossed (the default). */
+  hideDone?: boolean
 }
 
 export interface ReminderSetting {

@@ -7,6 +7,7 @@ import { bundleStarted, switchBundle } from './ota/boot'
 import { startDaily } from './features/journal/daily'
 import { startReminders } from './features/reminders/native'
 import { startWidgetSync } from './features/widget/sync'
+import { startGridLines } from './components/gridLines'
 import { startSync } from './sync/controller'
 import './index.css'
 
@@ -22,6 +23,9 @@ async function boot() {
   startWidgetSync()
   // All data lives in IndexedDB first; ask the browser not to evict it under storage pressure.
   void navigator.storage?.persist?.()
+
+  // Lines of text one square apart, whatever the phone's text size.
+  startGridLines()
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

@@ -1,7 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo } from 'react'
+import { useGridSnap } from '../../components/gridSnap'
 import { useToast } from '../../components/Toast'
 import { cx } from '../../components/ui'
+import { useSettings } from '../../db/hooks'
 import { db } from '../../db/schema'
 import type { DayKey } from '../../db/types'
 import { tapFeedback } from '../../lib/haptics'
@@ -22,7 +24,9 @@ const SOURCE_NAME = { workout: 'NoneFit', habit: 'NoneFit', bill: 'NoneCash' } a
  * mark of the app it comes from. Checking a habit or a bill here checks it in its app too.
  */
 export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
-  const items = useLinked(day, today)
+  const all = useLinked(day, today)
+  const { hideDone } = useSettings()
+  const items = hideDone ? all?.filter((item) => item.state !== 'done') : all
   const toast = useToast()
   if (!items || items.length === 0) return null
 
@@ -45,45 +49,52 @@ export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
 
   return (
     <ul aria-label="Dos outros apps" className="mb-(--g)">
-      {items.map((item) => {
-        const closed = item.state !== 'open' && item.state !== 'late'
-        const sign = (
-          <Sign
-            shape={signShape(item.type, item.state === 'done' ? 'done' : item.state === 'skipped' ? 'skipped' : 'open')}
-          />
-        )
-        return (
-          <li key={item.key} className="g-line flex items-start">
-            {item.action ? (
-              <button
-                type="button"
-                aria-label={item.state === 'done' ? `Reabrir: ${item.text}` : `Concluir: ${item.text}`}
-                onClick={() => void toggle(item)}
-                className={cx('g-cell rounded-md hover:bg-surface-2', item.state === 'done' ? 'text-muted' : 'text-accent-ink')}
-              >
-                {sign}
-              </button>
-            ) : (
-              <span className={cx('g-cell', closed ? 'text-muted' : 'text-ink-2')}>{sign}</span>
-            )}
-            <p className={cx('g-line min-w-0 flex-1', closed && 'text-muted')}>
-              <span className={cx(item.state === 'skipped' && 'strike')}>
-                {item.time && <span className="mr-1.5 text-sm leading-none tabular-nums text-ink-2">{item.time}</span>}
-                <span>{item.text}</span>
-              </span>
-              {item.detail && <span className="ml-1.5 text-sm text-ink-2">{item.detail}</span>}
-              {item.state === 'late' && <span className="ml-1.5 text-sm font-medium text-[var(--critical)]">atrasada</span>}
-              {item.state === 'missed' && <span className="ml-1.5 text-sm text-muted">não feito</span>}
-            </p>
-            <span
-              className={cx('ml-1 self-center rounded px-1 text-[10px] leading-4 font-semibold tracking-wide uppercase', item.source === 'bill' ? 'text-[var(--tone-month)]' : 'text-[var(--series-2)]')}
-              title={`Vem do ${SOURCE_NAME[item.source]}`}
-            >
-              {item.source === 'bill' ? 'cash' : 'fit'}
-            </span>
-          </li>
-        )
-      })}
+      {items.map((item) => (
+        <LinkedRow key={item.key} item={item} onToggle={() => void toggle(item)} />
+      ))}
     </ul>
+  )
+}
+
+/** One line from another app; a whole number of squares tall, so a long one keeps the lines under it on the dots. */
+function LinkedRow({ item, onToggle }: { item: LinkedItem; onToggle: () => void }) {
+  const { row, content } = useGridSnap<HTMLLIElement, HTMLParagraphElement>()
+  const closed = item.state !== 'open' && item.state !== 'late'
+  const sign = (
+    <Sign shape={signShape(item.type, item.state === 'done' ? 'done' : item.state === 'skipped' ? 'skipped' : 'open')} />
+  )
+  return (
+    <li ref={row} className="g-line flex items-start">
+      {item.action ? (
+        <button
+          type="button"
+          aria-label={item.state === 'done' ? `Reabrir: ${item.text}` : `Concluir: ${item.text}`}
+          onClick={onToggle}
+          className={cx('g-cell rounded-md hover:bg-surface-2', item.state === 'done' ? 'text-muted' : 'text-accent-ink')}
+        >
+          {sign}
+        </button>
+      ) : (
+        <span className={cx('g-cell', closed ? 'text-muted' : 'text-accent-ink')}>{sign}</span>
+      )}
+      <p ref={content} className={cx('g-line min-w-0 flex-1', closed && 'text-muted')}>
+        <span className={cx(item.state === 'skipped' && 'strike')}>
+          {item.time && <span className="mr-1.5 text-sm leading-none tabular-nums text-ink-2">{item.time}</span>}
+          <span>{item.text}</span>
+        </span>
+        {item.detail && <span className="ml-1.5 text-sm text-ink-2">{item.detail}</span>}
+        {item.state === 'late' && <span className="ml-1.5 text-sm font-medium text-[var(--critical)]">atrasada</span>}
+        {item.state === 'missed' && <span className="ml-1.5 text-sm text-muted">não feito</span>}
+      </p>
+      <span
+        className={cx(
+          'ml-1 self-center rounded px-1 text-[10px] leading-4 font-semibold tracking-wide uppercase',
+          item.source === 'bill' ? 'text-[var(--tone-month)]' : 'text-[var(--series-2)]',
+        )}
+        title={`Vem do ${SOURCE_NAME[item.source]}`}
+      >
+        {item.source === 'bill' ? 'cash' : 'fit'}
+      </span>
+    </li>
   )
 }

@@ -6,25 +6,26 @@ import { useSettings } from '../../db/hooks'
 import type { Entry } from '../../db/types'
 import { tapFeedback } from '../../lib/haptics'
 import { EntrySheet } from './EntrySheet'
-import { isStale, pageLines, type JournalPage } from './logic'
+import { hideDoneLines, isStale, pageLines, type JournalPage } from './logic'
 import { MarkCell, MarkPicker } from './MarkControls'
 import { NoteLink } from './NoteLink'
 import { Sign, signShape } from './Sign'
-import { useReorder, type Dragging } from './reorder'
+import { fullIndex, useReorder, type Dragging } from './reorder'
 import { reorderEntry, toggleDone } from './store'
 
 /**
  * A page's bullets, each under its parent, one row of the grid per line: the signifiers (* !) sit in
  * the square before the bullet's sign, the sign fills a square, each level of indent is a square more,
- * and the text starts on the next dot. Tapping the sign of a task checks it off; the text opens it; the
+ * and the text starts on the next dot. Tapping the sign of a task or an event checks it off; the text opens it; the
  * square before the sign puts a signifier on it.
  */
 export function Bullets({ page, entries, empty }: { page: JournalPage; entries: Entry[] | undefined; empty?: string }) {
   const [open, setOpen] = useState<string>()
   const [marking, setMarking] = useState<string>()
-  const { staleAfter } = useSettings()
-  const lines = entries ? pageLines(entries) : []
-  const { list, dragging, start } = useReorder(lines, (id, index) => void reorderEntry(page, id, index))
+  const { staleAfter, hideDone } = useSettings()
+  const all = entries ? pageLines(entries) : []
+  const lines = hideDone ? hideDoneLines(all) : all
+  const { list, dragging, start } = useReorder(lines, (id, index) => void reorderEntry(page, id, fullIndex(all, lines, id, index)))
   if (!entries) return <SkeletonLines lines={3} />
   const selected = entries.find((e) => e.id === open)
   const toMark = entries.find((e) => e.id === marking)
@@ -84,7 +85,8 @@ function BulletRow({
 }) {
   const closed = entry.status !== 'open'
   const cancelled = entry.status === 'cancelled'
-  const checkable = entry.type === 'task' && (entry.status === 'open' || entry.status === 'done')
+  // A task or an event checks off by its sign; a note doesn't.
+  const checkable = entry.type !== 'note' && (entry.status === 'open' || entry.status === 'done')
   const sign = <Sign shape={signShape(entry.type, entry.status)} />
   const { row, content } = useGridSnap<HTMLLIElement, HTMLButtonElement>()
   return (

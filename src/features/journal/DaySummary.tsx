@@ -12,7 +12,7 @@ export function SummaryItem({ entry, hideTime, className }: { entry: Entry; hide
   const closed = entry.status !== 'open'
   return (
     <span className={cx('flex min-w-0 items-baseline gap-1', closed && 'text-muted', className)}>
-      <span aria-hidden className={cx('shrink-0', !closed && entry.type === 'task' && 'text-accent-ink')}>
+      <span aria-hidden className={cx('shrink-0', !closed && entry.type !== 'note' && 'text-accent-ink')}>
         {bulletSign(entry)}
       </span>
       <span className={cx('min-w-0 truncate', entry.status === 'cancelled' && 'line-through')}>

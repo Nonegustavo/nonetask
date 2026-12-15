@@ -24,6 +24,7 @@ const SIGNS: Record<string, Partial<QuickEntry>> = {
   '•': { type: 'task' },
   o: { type: 'event' },
   '○': { type: 'event' },
+  '◦': { type: 'event' },
   '-': { type: 'note' },
   '–': { type: 'note' },
   '—': { type: 'note' },
@@ -91,7 +92,8 @@ export function stripTypeSign(input: string, extraMarks: readonly string[] = [])
 
 /** The sign drawn in front of a bullet. */
 export function bulletSign(entry: Pick<Entry, 'type' | 'status'>): string {
-  if (entry.type === 'event') return '○'
+  // The event's hollow dot, the size of the task's; crossed once it happened.
+  if (entry.type === 'event') return entry.status === 'done' ? '⊗' : '◦'
   if (entry.type === 'note') return '–'
   switch (entry.status) {
     case 'done':
@@ -153,6 +155,25 @@ export function pageLines(entries: Entry[]): Line[] {
   // Rows caught in a loop of parents (a under b under a) still show, at the top.
   for (const entry of entries.filter((e) => !seen.has(e.id)).sort(byOrder)) lines.push({ entry, depth: 0 })
   return lines
+}
+
+/**
+ * The lines left when done bullets are hidden: a done task or event goes, unless something under it is
+ * still showing (it stays, so what hangs under it keeps its place).
+ */
+export function hideDoneLines(lines: Line[]): Line[] {
+  const shown = new Array<boolean>(lines.length)
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const { entry, depth } = lines[i]
+    if (!(entry.status === 'done' && entry.type !== 'note')) {
+      shown[i] = true
+      continue
+    }
+    let below = false
+    for (let j = i + 1; j < lines.length && lines[j].depth > depth; j++) below ||= shown[j]
+    shown[i] = below
+  }
+  return lines.filter((_, i) => shown[i])
 }
 
 /** The order for a bullet added at the end of these siblings. */

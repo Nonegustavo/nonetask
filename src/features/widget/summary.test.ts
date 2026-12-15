@@ -34,7 +34,7 @@ describe('widgetData', () => {
     expect(days['2026-12-15']).toEqual([
       { sign: '•', time: '', text: 'Mercado', closed: false, cancelled: false, depth: 0 },
       { sign: '×', time: '', text: 'Pão', closed: true, cancelled: false, depth: 1 },
-      { sign: '○', time: '14:30', text: 'Dentista', closed: false, cancelled: false, depth: 0 },
+      { sign: '◦', time: '14:30', text: 'Dentista', closed: false, cancelled: false, depth: 0 },
     ])
   })
 

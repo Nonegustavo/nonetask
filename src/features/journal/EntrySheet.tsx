@@ -143,6 +143,20 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
         </div>
       )}
 
+      {entry.type === 'event' && (entry.status === 'open' || entry.status === 'done') && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {entry.status === 'open' ? (
+            <Button size="sm" onClick={act(() => setStatus(entry.id, 'done'))}>
+              <Check size={16} /> Concluir
+            </Button>
+          ) : (
+            <Button size="sm" onClick={act(() => setStatus(entry.id, 'open'))}>
+              <Undo2 size={16} /> Reabrir
+            </Button>
+          )}
+        </div>
+      )}
+
       {canMigrate(entry) && <MigrateActions entry={entry} onDone={onClose} />}
 
       <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">

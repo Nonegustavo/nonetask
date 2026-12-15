@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../db/types'
-import { bulletSign, futureMonths, indent, isStale, migration, nextType, outdent, pageLines, parseQuick, quickText, reviewQueue, stripTypeSign } from './logic'
+import { bulletSign, futureMonths, hideDoneLines, indent, isStale, migration, nextType, outdent, pageLines, parseQuick, quickText, reviewQueue, stripTypeSign } from './logic'
 
 let seq = 0
 const entry = (fields: Partial<Entry> = {}): Entry => ({
@@ -57,7 +57,8 @@ describe('bulletSign', () => {
     expect(bulletSign({ type: 'task', status: 'done' })).toBe('×')
     expect(bulletSign({ type: 'task', status: 'migrated' })).toBe('>')
     expect(bulletSign({ type: 'task', status: 'scheduled' })).toBe('<')
-    expect(bulletSign({ type: 'event', status: 'open' })).toBe('○')
+    expect(bulletSign({ type: 'event', status: 'open' })).toBe('◦')
+    expect(bulletSign({ type: 'event', status: 'done' })).toBe('⊗')
     expect(bulletSign({ type: 'note', status: 'open' })).toBe('–')
   })
 })
@@ -81,6 +82,21 @@ describe('pageLines', () => {
     const x = entry({ id: 'x', parentId: 'y' })
     const y = entry({ id: 'y', parentId: 'x' })
     expect(pageLines([orphan, x, y]).map((l) => l.entry.id).sort()).toEqual([orphan.id, 'x', 'y'].sort())
+  })
+})
+
+describe('hideDoneLines', () => {
+  it('leaves done tasks and events off, but keeps a done one with something open under it', () => {
+    const done = entry({ order: 0, status: 'done' })
+    const open = entry({ order: 1 })
+    const doneEvent = entry({ order: 2, type: 'event', status: 'done' })
+    const parent = entry({ order: 3, status: 'done' })
+    const child = entry({ parentId: parent.id, order: 0 })
+    const doneParent = entry({ order: 4, status: 'done' })
+    const doneChild = entry({ parentId: doneParent.id, order: 0, status: 'done' })
+    const note = entry({ order: 5, type: 'note', status: 'done' })
+    const lines = hideDoneLines(pageLines([done, open, doneEvent, parent, child, doneParent, doneChild, note]))
+    expect(lines.map((l) => l.entry.id)).toEqual([open.id, parent.id, child.id, note.id])
   })
 })
 

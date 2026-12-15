@@ -7,7 +7,7 @@ export const BUILT_IN: readonly Signifier[] = [
 ]
 
 /** Symbols that already say something on the page (the bullets and their states). */
-const RESERVED = new Set(['.', '•', 'o', 'O', '○', '◦', '-', '–', '—', 'x', 'X', '×', '>', '<'])
+const RESERVED = new Set(['.', '•', 'o', 'O', '○', '◦', '⊗', '-', '–', '—', 'x', 'X', '×', '>', '<'])
 
 const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter('pt-BR', { granularity: 'grapheme' }) : undefined
 

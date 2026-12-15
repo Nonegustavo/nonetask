@@ -28,7 +28,8 @@ export function signShape(type: EntryType, status: EntryStatus | 'skipped'): Sig
 
 /**
  * A bullet's sign, drawn to fill one square of the page's grid, so it sits in the square like a pen
- * mark and never shifts with the font: • tarefa, × feita, > migrada, < agendada, ○ evento, – nota.
+ * mark and never shifts with the font: • tarefa, × feita, > migrada, < agendada, ◦ evento (vazado, do
+ * tamanho do ponto da tarefa), – nota.
  */
 export function Sign({ shape, className }: { shape: SignShape; className?: string }) {
   const line = { stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, fill: 'none' }
@@ -43,12 +44,11 @@ export function Sign({ shape, className }: { shape: SignShape; className?: strin
       )}
       {shape === 'migrated' && <path d="M11 8.5 17 14l-6 5.5" {...line} strokeLinejoin="round" />}
       {shape === 'scheduled' && <path d="M17 8.5 11 14l6 5.5" {...line} strokeLinejoin="round" />}
-      {(shape === 'event' || shape === 'done-event') && <circle cx={14} cy={14} r={5} {...line} strokeWidth={1.8} />}
+      {/* An event: the task's dot, the same size, drawn hollow. */}
+      {(shape === 'event' || shape === 'done-event') && <circle cx={14} cy={14} r={2.75} {...line} strokeWidth={1.4} />}
+      {/* A done event: the done task's cross, its arms meeting the hollow dot. */}
       {shape === 'done-event' && (
-        <>
-          <path d="M11.5 11.5 16.5 16.5" {...line} strokeWidth={1.6} />
-          <path d="M16.5 11.5 11.5 16.5" {...line} strokeWidth={1.6} />
-        </>
+        <path d="M9.5 9.5 11.8 11.8M16.2 16.2 18.5 18.5M18.5 9.5 16.2 11.8M11.8 16.2 9.5 18.5" {...line} />
       )}
       {shape === 'note' && <path d="M9 14h10" {...line} />}
       {/* A dropped bullet: the line through its text starts here, at the dot. */}

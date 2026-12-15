@@ -94,7 +94,7 @@ export function ReflectionCard({
           placeholder="Como foi? O que ficou, o que aprendeu."
           aria-label={title}
           data-swipe-through=""
-          className="block min-h-[calc(var(--g)*2)] w-full resize-none bg-transparent p-0 text-base leading-(--g) text-ink outline-none [field-sizing:content] placeholder:text-muted"
+          className="block min-h-[calc(var(--g)*2)] w-full resize-none bg-transparent p-0 text-base leading-[calc(var(--g)*var(--line-fix,1))] text-ink outline-none [field-sizing:content] placeholder:text-muted"
         />
       </section>
     )

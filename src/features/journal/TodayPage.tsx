@@ -1,9 +1,10 @@
-import { ChevronLeft, ChevronRight, NotebookPen, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Eye, EyeOff, NotebookPen, Search } from 'lucide-react'
 import { useCallback, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { DayPager } from '../../components/DayPager'
 import { Button, IconButton, Page } from '../../components/ui'
 import { usePage, useSettings } from '../../db/hooks'
+import { updateSettings } from '../../db/settings'
 import { holidayOn, holidaySettings } from '../../lib/holidays'
 import { formatDay, relativeDay, shiftDay, type DayKey } from '../../lib/dates'
 import { useToday } from '../../lib/useToday'
@@ -24,6 +25,7 @@ export default function TodayPage() {
   const today = useToday()
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
+  const { hideDone } = useSettings()
   // The app's shortcut ("Anotar") opens here with the field ready.
   const quickNote = params.get('anotar') === '1'
   // Another screen (a day of the month's calendar) opens a day as ?dia=AAAA-MM-DD.
@@ -56,6 +58,14 @@ export default function TodayPage() {
         <>
           <IconButton label="Procurar" onClick={() => navigate('/busca')}>
             <Search size={19} />
+          </IconButton>
+          {/* Done tasks and events: shown (crossed) or left off the page. */}
+          <IconButton
+            label={hideDone ? 'Mostrar concluídas' : 'Ocultar concluídas'}
+            aria-pressed={!!hideDone}
+            onClick={() => void updateSettings(() => ({ hideDone: !hideDone }))}
+          >
+            {hideDone ? <EyeOff size={19} /> : <Eye size={19} />}
           </IconButton>
           <IconButton label="Dia anterior" onClick={() => turn(shiftDay(day, -1))}>
             <ChevronLeft size={20} />

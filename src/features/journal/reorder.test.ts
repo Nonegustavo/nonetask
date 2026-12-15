@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../db/types'
 import type { Line } from './logic'
-import { dropIndex, siblingSpans } from './reorder'
+import { dropIndex, fullIndex, siblingSpans } from './reorder'
 
 const line = (id: string, depth: number, parentId?: string): Line => ({ entry: { id, parentId } as Entry, depth })
 
@@ -27,5 +27,17 @@ describe('reorder', () => {
       { id: 'a1', last: 'a1' },
       { id: 'a2', last: 'a2' },
     ])
+  })
+
+  it('turns a place among the lines showing into a place among all of them', () => {
+    // b and d are done and hidden; a, c and e show.
+    const all = [line('a', 0), line('b', 0), line('c', 0), line('d', 0), line('e', 0)]
+    const shown = [line('a', 0), line('c', 0), line('e', 0)]
+    // e dropped above c (place 1 among a, c): before c, place 2 among a, b, c, d.
+    expect(fullIndex(all, shown, 'e', 1)).toBe(2)
+    // a dropped at the end (after e): place 4, after e, among b, c, d, e.
+    expect(fullIndex(all, shown, 'a', 2)).toBe(4)
+    // Nothing hidden: the place stays.
+    expect(fullIndex(all, all, 'a', 3)).toBe(3)
   })
 })
