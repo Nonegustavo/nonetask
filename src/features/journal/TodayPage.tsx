@@ -3,7 +3,8 @@ import { useCallback, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { DayPager } from '../../components/DayPager'
 import { Button, IconButton, Page } from '../../components/ui'
-import { usePage } from '../../db/hooks'
+import { usePage, useSettings } from '../../db/hooks'
+import { holidayOn, holidaySettings } from '../../lib/holidays'
 import { formatDay, relativeDay, shiftDay, type DayKey } from '../../lib/dates'
 import { useToday } from '../../lib/useToday'
 import { LinkedLines } from '../linked/LinkedLines'
@@ -81,6 +82,7 @@ export default function TodayPage() {
 function DayPaper({ day, today, autoFocus }: { day: DayKey; today: DayKey; autoFocus: boolean }) {
   const page: JournalPage = { log: 'daily', date: day }
   const entries = usePage(page)
+  const holiday = holidayOn(day, holidaySettings(useSettings().holidays))
   // The repeating bullets of today, or of a day ahead being planned, are written on its page. A day
   // that passed keeps what it had.
   useEffect(() => {
@@ -90,7 +92,10 @@ function DayPaper({ day, today, autoFocus }: { day: DayKey; today: DayKey; autoF
     <article className="paper min-h-[calc(var(--g)*22)]" aria-label={formatDay(day)}>
       <header className="mb-(--g)">
         <div className="flex items-start justify-between gap-2">
-          <p className="g-line text-sm font-medium text-muted tabular-nums">{formatDay(day, 'dd/MM/yyyy')}</p>
+          <p className="g-line truncate text-sm font-medium text-muted tabular-nums">
+            {formatDay(day, 'dd/MM/yyyy')}
+            {holiday && <span className="text-[var(--tone-review)]"> · feriado: {holiday.name}</span>}
+          </p>
           <DailyNoteButton day={day} />
         </div>
         <h2 className="g-line text-xl font-semibold tracking-tight first-letter:uppercase">

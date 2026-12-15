@@ -1,5 +1,5 @@
 import { Repeat } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type PointerEvent } from 'react'
 import { useGridSnap } from '../../components/gridSnap'
 import { SkeletonLines, cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
@@ -10,7 +10,8 @@ import { isStale, pageLines, type JournalPage } from './logic'
 import { MarkCell, MarkPicker } from './MarkControls'
 import { NoteLink } from './NoteLink'
 import { Sign, signShape } from './Sign'
-import { toggleDone } from './store'
+import { useReorder, type Dragging } from './reorder'
+import { reorderEntry, toggleDone } from './store'
 
 /**
  * A page's bullets, each under its parent, one row of the grid per line: the signifiers (* !) sit in
@@ -22,8 +23,9 @@ export function Bullets({ page, entries, empty }: { page: JournalPage; entries: 
   const [open, setOpen] = useState<string>()
   const [marking, setMarking] = useState<string>()
   const { staleAfter } = useSettings()
+  const lines = entries ? pageLines(entries) : []
+  const { list, dragging, start } = useReorder(lines, (id, index) => void reorderEntry(page, id, index))
   if (!entries) return <SkeletonLines lines={3} />
-  const lines = pageLines(entries)
   const selected = entries.find((e) => e.id === open)
   const toMark = entries.find((e) => e.id === marking)
   return (
@@ -31,7 +33,8 @@ export function Bullets({ page, entries, empty }: { page: JournalPage; entries: 
       {lines.length === 0 ? (
         empty !== '' && <p className="g-line pl-(--g) text-muted">{empty ?? 'Nada anotado ainda.'}</p>
       ) : (
-        <ul>
+        // Hold a line to lift it, then drag it up or down among the lines under the same parent.
+        <ul ref={list} className="relative">
           {lines.map(({ entry, depth }) => (
             <BulletRow
               key={entry.id}
@@ -40,8 +43,17 @@ export function Bullets({ page, entries, empty }: { page: JournalPage; entries: 
               stale={isStale(entry, staleAfter)}
               onOpen={() => setOpen(entry.id)}
               onMark={() => setMarking(entry.id)}
+              onHold={(event) => start(event, entry, depth)}
+              lifted={dragging?.id === entry.id ? dragging : undefined}
             />
           ))}
+          {dragging && (
+            <li
+              aria-hidden
+              className="pointer-events-none absolute right-0 h-0.5 -translate-y-1/2 rounded-full bg-accent-ink"
+              style={{ top: dragging.markY, left: `calc(var(--g) * ${dragging.depth})` }}
+            />
+          )}
         </ul>
       )}
       {selected && <EntrySheet page={page} entry={selected} onClose={() => setOpen(undefined)} />}
@@ -59,12 +71,16 @@ function BulletRow({
   stale,
   onOpen,
   onMark,
+  onHold,
+  lifted,
 }: {
   entry: Entry
   depth: number
   stale: boolean
   onOpen: () => void
   onMark: () => void
+  onHold: (event: PointerEvent<HTMLLIElement>) => void
+  lifted?: Dragging
 }) {
   const closed = entry.status !== 'open'
   const cancelled = entry.status === 'cancelled'
@@ -72,7 +88,16 @@ function BulletRow({
   const sign = <Sign shape={signShape(entry.type, entry.status)} />
   const { row, content } = useGridSnap<HTMLLIElement, HTMLButtonElement>()
   return (
-    <li ref={row} className="g-line relative flex items-start" style={indentStyle(depth)}>
+    <li
+      ref={row}
+      data-entry-id={entry.id}
+      onPointerDown={onHold}
+      className={cx(
+        'g-line relative flex items-start select-none [-webkit-touch-callout:none]',
+        lifted && 'z-10 rounded-md bg-surface shadow-lg ring-1 ring-line',
+      )}
+      style={{ ...indentStyle(depth), ...(lifted && { transform: `translateY(${lifted.dy}px)` }) }}
+    >
       <MarkCell entry={entry} depth={depth} onClick={onMark} />
       {checkable ? (
         <button

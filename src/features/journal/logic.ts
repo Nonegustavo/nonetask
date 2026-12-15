@@ -126,7 +126,7 @@ export interface Line {
   depth: number
 }
 
-const byOrder = (a: Entry, b: Entry) => a.order - b.order || a.updatedAt - b.updatedAt || a.id.localeCompare(b.id)
+export const byOrder = (a: Entry, b: Entry) => a.order - b.order || a.updatedAt - b.updatedAt || a.id.localeCompare(b.id)
 
 /**
  * A page's bullets as lines: each one after its parent, children in their order. A bullet whose parent

@@ -4,8 +4,11 @@ import { db, type NoneTaskDB } from '../../db/schema'
 import type { DayKey, Entry, EntryStatus, Reflection, Repeat } from '../../db/types'
 import { newId } from '../../lib/ids'
 import { markChange } from './marks'
-import { indent, isOn, migration, nextOrder, outdent, placeOf, type JournalPage, type Move, type QuickEntry } from './logic'
-import { fallsOn, instanceId, repeatCopy } from './repeat'
+import { byOrder, indent, isOn, migration, nextOrder, outdent, placeOf, type JournalPage, type Move, type QuickEntry } from './logic'
+import { fallsOn, instanceId, repeatCopy, repeats } from './repeat'
+import { holidaySettings, setHolidaySettings } from '../../lib/holidays'
+import { SETTINGS_ID } from '../../db/schema'
+import { shiftDay } from '../../lib/dates'
 
 const alivePage = async (page: JournalPage, database: NoneTaskDB) =>
   (page.log === 'daily'
@@ -114,15 +117,21 @@ export async function saveReflection(
   return save(database.reflections, { id: reflectionId(page), ...page, text, ...(question && { question }) })
 }
 
-/** The bullets that repeat (the first of each series), not deleted. */
-export const repeatingSources = (database: NoneTaskDB = db): Promise<Entry[]> =>
-  database.entries.filter((e) => !!e.repeat && !e.deleted).toArray()
+/** The bullets that start a series still running (one deleted alone still counts: its series goes on). */
+export const repeatingSources = (database: NoneTaskDB = db): Promise<Entry[]> => database.entries.filter(repeats).toArray()
+
+/** Makes the holidays in the settings the ones the repetitions go by (they may not have loaded yet). */
+export async function loadHolidays(database: NoneTaskDB = db): Promise<void> {
+  const settings = await database.settings.get(SETTINGS_ID)
+  setHolidaySettings(holidaySettings(settings?.holidays))
+}
 
 /**
  * Writes the copies of the repeating bullets that fall on `day` and aren't there yet, at the end of the
  * day's page. A copy that was deleted stays deleted. Returns how many were written.
  */
 export async function ensureRepeats(day: DayKey, database: NoneTaskDB = db): Promise<number> {
+  await loadHolidays(database)
   const written = await database.transaction('rw', database.entries, async () => {
     const sources = (await repeatingSources(database)).filter((source) => fallsOn(source, day))
     if (sources.length === 0) return 0
@@ -153,10 +162,94 @@ export async function setRepeat(id: string, repeat: Omit<Repeat, 'from'> | undef
     const now = Date.now()
     if (source) {
       const from = source.repeat?.from ?? (source.date && source.date > today ? source.date : today)
-      await database.entries.put({ ...source, repeat: repeat && { ...repeat, from }, updatedAt: now, dirty: 1 })
+      // The series' end and a first bullet deleted alone stay as they were when only the rule changes.
+      const kept = { ...(source.repeat?.until && { until: source.repeat.until }), ...(source.repeat?.keepsGoing && { keepsGoing: true as const }) }
+      await database.entries.put({ ...source, repeat: repeat && { ...clean(repeat), from, ...kept }, updatedAt: now, dirty: 1 })
     }
     const later = await database.entries.where('date').above(today).filter((e) => e.seriesId === sourceId && e.status === 'open' && !e.deleted).toArray()
     await database.entries.bulkPut(later.map((e) => ({ ...e, deleted: 1 as const, updatedAt: now, dirty: 1 as const })))
   })
   notifyLocalChange()
+}
+
+/** Leaves out the fields that are undefined (Dexie and the sync would keep them as keys). */
+const clean = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T
+
+/** Which bullets of a series a deletion takes: this one, this one and the ones after it, or all of them. */
+export type SeriesScope = 'one' | 'following' | 'all'
+
+/**
+ * Deletes a bullet of a repeating series. `one`: only this day (the series goes on, even when this is
+ * its first bullet). `following`: this day and the ones after it, written or not (the series ends the
+ * day before). `all`: the whole series, before and after. Returns the rows as they were, for the undo.
+ */
+export async function removeFromSeries(id: string, scope: SeriesScope, database: NoneTaskDB = db): Promise<Entry[]> {
+  const before = await database.transaction('rw', database.entries, async () => {
+    const entry = await database.entries.get(id)
+    if (!entry || entry.deleted) return []
+    const sourceId = entry.seriesId ?? entry.id
+    const source = entry.seriesId ? await database.entries.get(entry.seriesId) : entry
+    const day = entry.date
+    const copies = await database.entries.filter((e) => e.seriesId === sourceId && !e.deleted).toArray()
+    const now = Date.now()
+    const changed: Entry[] = []
+    const put = async (row: Entry, change: Partial<Entry>) => {
+      changed.push(row)
+      await database.entries.put({ ...row, ...change, updatedAt: now, dirty: 1 })
+    }
+    if (scope === 'one') {
+      const isSource = !entry.seriesId && !!entry.repeat
+      await put(entry, isSource ? { deleted: 1, repeat: { ...entry.repeat!, keepsGoing: true } } : { deleted: 1 })
+      return changed
+    }
+    const takes = (row: Entry) => scope === 'all' || (!!day && !!row.date && row.date >= day)
+    for (const copy of copies) if (copy.id !== entry.id && takes(copy)) await put(copy, { deleted: 1 })
+    if (entry.seriesId) await put(entry, { deleted: 1 })
+    if (source && source.repeat) {
+      const whole = scope === 'all' || !day || (source.date !== undefined && source.date >= day)
+      // The whole series: its first bullet goes and the series with it. From a day on: it ends the day before.
+      const { keepsGoing: _alone, ...rule } = source.repeat
+      if (whole) await put(source, { deleted: 1, repeat: rule })
+      else await put(source, { repeat: { ...source.repeat, until: shiftDay(day, -1) } })
+    }
+    return changed
+  })
+  if (before.length > 0) notifyLocalChange()
+  return before
+}
+
+/** Puts rows back as they were before a change (the undo of `removeFromSeries`). */
+export async function putBack(rows: Entry[], database: NoneTaskDB = db): Promise<void> {
+  if (rows.length === 0) return
+  const now = Date.now()
+  await database.entries.bulkPut(rows.map((row) => ({ ...row, updatedAt: now, dirty: 1 as const })))
+  notifyLocalChange()
+}
+
+/**
+ * Moves a bullet to place `index` among its siblings (the bullets under the same parent, on the same
+ * page); its own bullets go with it. False when nothing changed.
+ */
+export async function reorderEntry(page: JournalPage, id: string, index: number, database: NoneTaskDB = db): Promise<boolean> {
+  const entries = await alivePage(page, database)
+  const entry = entries.find((e) => e.id === id)
+  if (!entry) return false
+  const siblings = entries.filter((e) => (e.parentId ?? undefined) === (entry.parentId ?? undefined)).sort(byOrder)
+  const from = siblings.findIndex((e) => e.id === id)
+  const others = siblings.filter((e) => e.id !== id)
+  const to = Math.max(0, Math.min(others.length, index))
+  if (to === from) return false
+  others.splice(to, 0, entry)
+  const moves = others.flatMap((e, order) => (e.order === order && e.id !== id ? [] : [{ id: e.id, parentId: e.parentId, order }]))
+  await applyMoves(moves, database)
+  return true
+}
+
+/** Moves a bullet one place up (-1) or down (1) among its siblings. False at the end. */
+export async function nudgeEntry(page: JournalPage, id: string, by: -1 | 1, database: NoneTaskDB = db): Promise<boolean> {
+  const entries = await alivePage(page, database)
+  const entry = entries.find((e) => e.id === id)
+  if (!entry) return false
+  const siblings = entries.filter((e) => (e.parentId ?? undefined) === (entry.parentId ?? undefined)).sort(byOrder)
+  return reorderEntry(page, id, siblings.findIndex((e) => e.id === id) + by, database)
 }

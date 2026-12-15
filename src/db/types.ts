@@ -1,4 +1,5 @@
 import type { DayKey } from '../lib/dates'
+import type { HolidaySettings } from '../lib/holidays'
 
 export type { DayKey }
 
@@ -36,6 +37,8 @@ export interface Settings extends Synced {
   reminders?: ReminderSetting
   /** The questions that help the reflection of a day and of a month; off hides them. */
   questions?: QuestionSetting
+  /** Which days are holidays besides the national ones (Carnaval, the state's, cities', one's own). */
+  holidays?: Partial<HolidaySettings>
 }
 
 export interface ReminderSetting {
@@ -52,16 +55,25 @@ export interface QuestionSetting {
 }
 
 /**
- * How a bullet repeats, kept on the first one (the series' source): every day, on business days, on some
- * weekdays (0 = Sunday), or each month on the source's day. A copy appears on each day it falls on, from
- * `from` on.
+ * How a bullet repeats, kept on the first one (the series' source): every day, on workdays, on some
+ * weekdays (0 = Sunday), each month on the source's day, or each year on its day and month. A copy
+ * appears on each day it falls on, from `from` on (and up to `until`).
  */
 export interface Repeat {
-  every: 'day' | 'weekdays' | 'week' | 'month'
+  every: 'day' | 'weekdays' | 'week' | 'month' | 'year'
   /** For 'week': the weekdays, 0 (Sunday) to 6. */
   days?: number[]
   /** The first day copies can appear (the day the repetition was set, or the source's day). */
   from: DayKey
+  /** The last day copies can appear ("apagar este e os seguintes" ends the series the day before). */
+  until?: DayKey
+  /**
+   * When the day falls on a weekend or a holiday: on the next workday, or on the one before. Unset,
+   * it stays on its day. Not for 'day' and 'weekdays'.
+   */
+  shift?: 'next' | 'previous'
+  /** The series' first bullet was deleted alone ("só este"): the series goes on without it. */
+  keepsGoing?: true
 }
 
 /** The three kinds of bullet: a task (•), an event (○) and a note (–). */

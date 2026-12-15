@@ -1,7 +1,8 @@
-import { Check, CornerDownRight, CornerUpLeft, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, CornerDownRight, CornerUpLeft, Trash2, Undo2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Modal } from '../../components/Modal'
 import { useRemoveWithUndo } from '../../components/SwipeToDelete'
+import { useToast } from '../../components/Toast'
 import { Button, Field, Select, TextInput, cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import { db } from '../../db/schema'
@@ -12,7 +13,7 @@ import { useToday } from '../../lib/useToday'
 import { futureMonths, LOG_LABEL, parseQuick, quickText, type JournalPage, type QuickEntry } from './logic'
 import { entryMarks, extraSymbols, signifiersOf } from './marks'
 import { RepeatField } from './RepeatField'
-import { editEntry, indentEntry, migrate, outdentEntry, setStatus } from './store'
+import { editEntry, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, removeFromSeries, setStatus, type SeriesScope } from './store'
 
 /** Whether a bullet can still be carried to another page: an open task, or an event the future log kept. */
 export const canMigrate = (entry: Entry): boolean =>
@@ -43,6 +44,15 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
     })(),
   }
   const removeWithUndo = useRemoveWithUndo()
+  const toast = useToast()
+  // A bullet of a repeating series asks which of its days go.
+  const inSeries = !!entry.seriesId || !!entry.repeat
+  const [asking, setAsking] = useState(false)
+  const removeSeries = (scope: SeriesScope) =>
+    void removeFromSeries(entry.id, scope).then((rows) => {
+      onClose()
+      if (rows.length > 0) toast({ message: SERIES_DONE[scope], action: { label: 'Desfazer', onClick: () => void putBack(rows) } })
+    })
   const changed = quick !== undefined && quickText(quick) !== quickText(entry)
 
   function save(event: FormEvent) {
@@ -98,7 +108,7 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
             })}
           </div>
         </div>
-        {entry.log === 'daily' && entry.type !== 'note' && <RepeatField entry={entry} />}
+        {entry.log === 'daily' && <RepeatField entry={entry} />}
         {changed && (
           <Button type="submit" variant="primary" className="w-full">
             Salvar
@@ -136,6 +146,12 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
       {canMigrate(entry) && <MigrateActions entry={entry} onDone={onClose} />}
 
       <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
+        <Button size="sm" variant="ghost" onClick={act(() => nudgeEntry(page, entry.id, -1))}>
+          <ArrowUp size={16} /> Subir
+        </Button>
+        <Button size="sm" variant="ghost" onClick={act(() => nudgeEntry(page, entry.id, 1))}>
+          <ArrowDown size={16} /> Descer
+        </Button>
         <Button size="sm" variant="ghost" onClick={act(() => indentEntry(page, entry.id))}>
           <CornerDownRight size={16} /> Avançar
         </Button>
@@ -146,7 +162,9 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
           size="sm"
           variant="ghost"
           className="ml-auto text-critical"
+          aria-expanded={inSeries ? asking : undefined}
           onClick={() => {
+            if (inSeries) return setAsking((now) => !now)
             removeWithUndo(db.entries, entry.id, 'Anotação apagada')
             onClose()
           }}
@@ -154,8 +172,33 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
           <Trash2 size={16} /> Apagar
         </Button>
       </div>
+      {asking && (
+        <div role="group" aria-label="Apagar a repetição" className="mt-3 space-y-2 rounded-xl border border-line p-3">
+          <p className="text-sm font-medium text-ink">Esta anotação se repete. Apagar:</p>
+          <div className="flex flex-col gap-2">
+            <Button size="sm" onClick={() => removeSeries('one')}>
+              Só este dia
+            </Button>
+            <Button size="sm" onClick={() => removeSeries('following')}>
+              Este e os seguintes
+            </Button>
+            <Button size="sm" className="text-critical" onClick={() => removeSeries('all')}>
+              Todos, antes e depois
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      )}
     </Modal>
   )
+}
+
+const SERIES_DONE: Record<SeriesScope, string> = {
+  one: 'Apagada só neste dia',
+  following: 'Apagada deste dia em diante',
+  all: 'Repetição apagada',
 }
 
 /** The pages a bullet can go to: today, tomorrow, this month's list, or a month ahead. */

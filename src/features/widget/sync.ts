@@ -3,7 +3,7 @@ import { liveQuery } from 'dexie'
 import { db } from '../../db/schema'
 import { dayKey, shiftDay } from '../../lib/dates'
 import { isAndroidApp } from '../../lib/platform'
-import { repeatingSources } from '../journal/store'
+import { loadHolidays, repeatingSources } from '../journal/store'
 import { AHEAD_DAYS, widgetData, type WidgetData } from './summary'
 
 /** The native side lives in android/app/src/main/java/.../WidgetPlugin.kt (app from native level 2). */
@@ -19,6 +19,8 @@ async function compute(): Promise<WidgetData> {
     // Deleted rows too: a deleted repeating copy must not come back on the widget.
     db.entries.where('date').between(today, shiftDay(today, AHEAD_DAYS), true, true).toArray(),
     repeatingSources(),
+    // The holidays in the settings, which move some repetitions (and come back here when they change).
+    loadHolidays(),
   ])
   return widgetData(entries, sources, today)
 }

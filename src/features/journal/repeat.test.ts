@@ -92,3 +92,62 @@ describe('repeatLabel', () => {
     expect(repeatLabel({ every: 'month', from: '' }, '2026-12-14')).toBe('Todo mês, no dia 14')
   })
 })
+
+describe('more repetition rules', () => {
+  const none = { carnaval: false, state: false, cities: [], own: [] }
+
+  it('repeats every year on its day and month, 29 February on the 28th', () => {
+    const s = source({ date: '2026-12-15', repeat: { every: 'year', from: '2026-12-15' } })
+    expect(fallsOn(s, '2027-12-15', none)).toBe(true)
+    expect(fallsOn(s, '2027-11-15', none)).toBe(false)
+    const leap = source({ date: '2028-02-29', repeat: { every: 'year', from: '2028-02-29' } })
+    expect(fallsOn(leap, '2029-02-28', none)).toBe(true)
+    expect(fallsOn(leap, '2032-02-29', none)).toBe(true)
+    expect(fallsOn(leap, '2032-02-28', none)).toBe(false)
+    expect(repeatLabel(s.repeat!, '2026-12-15')).toBe('Todo ano, em 15 de dezembro')
+  })
+
+  it('moves a day off to the next workday, or back to the one before', () => {
+    // Day 25 of each month: 25/12/2026 is Christmas (Friday), so Monday 28 or Thursday 24.
+    const next = source({ date: '2026-11-25', repeat: { every: 'month', from: '2026-11-25', shift: 'next' } })
+    expect(fallsOn(next, '2026-12-25', none)).toBe(false)
+    expect(fallsOn(next, '2026-12-28', none)).toBe(true)
+    expect(fallsOn(next, '2026-12-24', none)).toBe(false)
+    const back = source({ date: '2026-11-25', repeat: { every: 'month', from: '2026-11-25', shift: 'previous' } })
+    expect(fallsOn(back, '2026-12-24', none)).toBe(true)
+    expect(fallsOn(back, '2026-12-28', none)).toBe(false)
+    // A day that is a workday stays where it is.
+    expect(fallsOn(next, '2027-01-25', none)).toBe(true)
+    expect(repeatLabel(next.repeat!, '2026-11-25')).toBe('Todo mês, no dia 25; num dia não útil, no próximo dia útil')
+  })
+
+  it('goes by the holidays in the settings', () => {
+    const s = source({ date: '2027-01-02', repeat: { every: 'month', from: '2027-01-02', shift: 'next' } })
+    // 2 August 2027 is a Monday: a holiday only in Gravataí.
+    expect(fallsOn(s, '2027-08-02', none)).toBe(true)
+    expect(fallsOn(s, '2027-08-02', { ...none, cities: ['gravatai'] })).toBe(false)
+    expect(fallsOn(s, '2027-08-03', { ...none, cities: ['gravatai'] })).toBe(true)
+    const workdays = source({ repeat: { every: 'weekdays', from: '2026-12-14' } })
+    expect(fallsOn(workdays, '2027-09-20', none)).toBe(true)
+    expect(fallsOn(workdays, '2027-09-20', { ...none, state: true })).toBe(false)
+  })
+
+  it('stops after the last day', () => {
+    const s = source({ repeat: { every: 'day', from: '2026-12-14', until: '2026-12-20' } })
+    expect(fallsOn(s, '2026-12-20', none)).toBe(true)
+    expect(fallsOn(s, '2026-12-21', none)).toBe(false)
+    expect(repeatLabel(s.repeat!, '2026-12-14')).toBe('Todo dia, até 20/12/2026')
+  })
+
+  it('keeps a series going when only its first bullet was deleted', () => {
+    const gone = source({ deleted: 1 })
+    const alone = source({ deleted: 1, repeat: { every: 'day', from: '2026-12-14', keepsGoing: true } })
+    expect(occurrences([gone], ['2026-12-15'], new Set(), none)).toEqual([])
+    expect(occurrences([alone], ['2026-12-15'], new Set(), none)).toHaveLength(1)
+  })
+
+  it('repeats notes too', () => {
+    const note = source({ type: 'note', text: 'Beber água' })
+    expect(repeatCopy(note, '2026-12-15', 0)).toMatchObject({ type: 'note', seriesId: 's1' })
+  })
+})

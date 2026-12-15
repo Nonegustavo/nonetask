@@ -6,7 +6,7 @@ import { SETTINGS_ID, db } from '../../db/schema'
 import type { ReminderSetting } from '../../db/types'
 import { dayKey, shiftDay } from '../../lib/dates'
 import { isAndroidApp } from '../../lib/platform'
-import { repeatingSources } from '../journal/store'
+import { loadHolidays, repeatingSources } from '../journal/store'
 import { AHEAD_DAYS, reminderPlan, type Reminder } from './plan'
 
 export const CHANNEL = 'lembretes'
@@ -62,6 +62,8 @@ async function compute(): Promise<Reminder[]> {
     // Deleted rows too: a deleted repeating copy must not come back as a reminder.
     db.entries.where('date').between(today, shiftDay(today, AHEAD_DAYS), true, true).toArray(),
     repeatingSources(),
+    // The holidays in the settings, which move some repetitions (and come back here when they change).
+    loadHolidays(),
   ])
   return reminderPlan(entries, sources, Date.now(), today, setting.before)
 }
