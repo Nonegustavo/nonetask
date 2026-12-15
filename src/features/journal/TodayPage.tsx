@@ -8,6 +8,7 @@ import { formatDay, relativeDay, shiftDay, type DayKey } from '../../lib/dates'
 import { useToday } from '../../lib/useToday'
 import { LinkedLines } from '../linked/LinkedLines'
 import { Bullets } from './Bullets'
+import { DailyNoteButton } from './NoteLink'
 import type { JournalPage } from './logic'
 import { QuickAdd } from './QuickAdd'
 import { ReflectionCard } from './Reflection'
@@ -88,7 +89,10 @@ function DayPaper({ day, today, autoFocus }: { day: DayKey; today: DayKey; autoF
   return (
     <article className="paper min-h-[calc(var(--g)*22)]" aria-label={formatDay(day)}>
       <header className="mb-(--g)">
-        <p className="g-line text-sm font-medium text-muted tabular-nums">{formatDay(day, 'dd/MM/yyyy')}</p>
+        <div className="flex items-start justify-between gap-2">
+          <p className="g-line text-sm font-medium text-muted tabular-nums">{formatDay(day, 'dd/MM/yyyy')}</p>
+          <DailyNoteButton day={day} />
+        </div>
         <h2 className="g-line text-xl font-semibold tracking-tight first-letter:uppercase">
           {formatDay(day, "EEEE, d 'de' MMMM")}
           {day === today && <span className="ml-2 text-sm font-medium text-accent-ink">hoje</span>}

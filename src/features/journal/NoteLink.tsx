@@ -1,5 +1,5 @@
 import { NotebookText } from 'lucide-react'
-import type { NoteRef } from '../../db/types'
+import type { DayKey, NoteRef } from '../../db/types'
 import { isAndroidApp } from '../../lib/platform'
 import { cx } from '../../components/ui'
 
@@ -9,21 +9,33 @@ export const noteWebUrl = (id: string): string => `https://nonegustavo.github.io
 /** The NoneNote note in its Android app. */
 export const noteAppUrl = (id: string): string => `nonenote://app/nota/${encodeURIComponent(id)}`
 
+/** A day's own note on NoneNote's website: NoneNote makes it the first time it's opened. */
+export const dailyNoteWebUrl = (day: DayKey): string => `https://nonegustavo.github.io/nonenote/#/dia/${day}`
+
+/** A day's own note in NoneNote's Android app. */
+export const dailyNoteAppUrl = (day: DayKey): string => `nonenote://app/dia/${day}`
+
 /**
- * Opens a NoneNote note: in the Android app, NoneNote's own app straight on the note, and its website
- * when NoneNote isn't installed (nothing took the address, so the page is still on screen a moment
- * later); anywhere else, the website in a new tab.
+ * Opens a page of NoneNote: in the Android app, NoneNote's own app, and its website when NoneNote isn't
+ * installed (nothing took the address, so the page is still on screen a moment later); anywhere else,
+ * the website in a new tab.
  */
-export function openNote(id: string): void {
+function openNoneNote(appUrl: string, webUrl: string): void {
   if (!isAndroidApp()) {
-    window.open(noteWebUrl(id), '_blank', 'noopener')
+    window.open(webUrl, '_blank', 'noopener')
     return
   }
-  window.location.href = noteAppUrl(id)
+  window.location.href = appUrl
   window.setTimeout(() => {
-    if (document.visibilityState === 'visible') window.open(noteWebUrl(id), '_blank', 'noopener')
+    if (document.visibilityState === 'visible') window.open(webUrl, '_blank', 'noopener')
   }, 1500)
 }
+
+/** Opens a NoneNote note, straight on the note. */
+export const openNote = (id: string): void => openNoneNote(noteAppUrl(id), noteWebUrl(id))
+
+/** Opens the NoneNote note of a day (the day shown, not always today). */
+export const openDailyNote = (day: DayKey): void => openNoneNote(dailyNoteAppUrl(day), dailyNoteWebUrl(day))
 
 /** The small sign at the end of a line that came from a NoneNote note; tapping it opens the note. */
 export function NoteLink({ note, className }: { note: NoteRef; className?: string }) {
@@ -40,6 +52,22 @@ export function NoteLink({ note, className }: { note: NoteRef; className?: strin
       className={cx('g-cell flex shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-accent-ink', className)}
     >
       <NotebookText size={16} aria-hidden />
+    </button>
+  )
+}
+
+/** The button on a day's page that opens that day's note in NoneNote. */
+export function DailyNoteButton({ day }: { day: DayKey }) {
+  return (
+    <button
+      type="button"
+      onClick={() => openDailyNote(day)}
+      aria-label="Abrir a nota do dia no NoneNote"
+      title="Nota do dia"
+      className="g-line flex shrink-0 items-center gap-1 rounded-md px-1.5 text-sm text-muted hover:bg-surface-2 hover:text-accent-ink"
+    >
+      <NotebookText size={16} aria-hidden />
+      Nota do dia
     </button>
   )
 }
