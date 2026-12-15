@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { NoneTaskDB } from '../../db/schema'
-import { addEntry, ensureRepeats, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, removeFromSeries, reorderEntry, saveReflection, setRepeat, toggleDone } from './store'
+import { addEntry, editSeries, ensureRepeats, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, removeFromSeries, reorderEntry, saveReflection, setRepeat, toggleDone } from './store'
 
 let n = 0
 const newDb = () => new NoneTaskDB(`store-${++n}`)
@@ -137,5 +137,45 @@ describe('journal store', () => {
     const rows = await db.entries.toArray()
     expect(rows.every((e) => e.deleted === 1)).toBe(true)
     expect(await ensureRepeats('2026-12-20', db)).toBe(0)
+  })
+
+  it('changes one day of a series, the days from one on, or all of them', async () => {
+    const db = newDb()
+    const s = await addEntry(today, { type: 'task', text: 'Regar' }, undefined, db)
+    await setRepeat(s.id, { every: 'day' }, '2026-12-13', db)
+    for (const day of ['2026-12-14', '2026-12-15', '2026-12-16']) await ensureRepeats(day, db)
+    const id = (day: string) => `${s.id}~${day}`
+    const text = async (rowId: string) => (await db.entries.get(rowId))?.text
+
+    // Only the first bullet: the copies to come still say "Regar".
+    await editSeries(s.id, { type: 'task', text: 'Regar as samambaias' }, 'one', db)
+    expect(await text(s.id)).toBe('Regar as samambaias')
+    expect(await text(id('2026-12-14'))).toBe('Regar')
+    await ensureRepeats('2026-12-17', db)
+    expect(await text(id('2026-12-17'))).toBe('Regar')
+
+    // One copy alone.
+    await editSeries(id('2026-12-14'), { type: 'task', text: 'Regar só hoje', time: '08:00' }, 'one', db)
+    expect(await db.entries.get(id('2026-12-14'))).toMatchObject({ text: 'Regar só hoje', time: '08:00' })
+    expect(await text(id('2026-12-15'))).toBe('Regar')
+
+    // From the 15th on: the 15th, 16th, 17th and the days still to come; the 14th and the first stay.
+    const undo = await editSeries(id('2026-12-15'), { type: 'event', text: 'Regar o jardim', time: '07:00' }, 'following', db)
+    expect(await db.entries.get(id('2026-12-16'))).toMatchObject({ type: 'event', text: 'Regar o jardim', time: '07:00' })
+    expect(await text(id('2026-12-14'))).toBe('Regar só hoje')
+    expect(await text(s.id)).toBe('Regar as samambaias')
+    await ensureRepeats('2026-12-18', db)
+    expect(await db.entries.get(id('2026-12-18'))).toMatchObject({ type: 'event', text: 'Regar o jardim', time: '07:00' })
+
+    await putBack(undo, db)
+    expect(await text(id('2026-12-16'))).toBe('Regar')
+
+    // All of them, before and after; the first bullet speaks for the series again.
+    await editSeries(id('2026-12-16'), { type: 'task', text: 'Aguar' }, 'all', db)
+    const rows = (await db.entries.toArray()).filter((e) => !e.deleted)
+    expect(rows.every((e) => e.text === 'Aguar')).toBe(true)
+    expect((await db.entries.get(s.id))?.repeat?.look).toBeUndefined()
+    await ensureRepeats('2026-12-19', db)
+    expect(await text(id('2026-12-19'))).toBe('Aguar')
   })
 })

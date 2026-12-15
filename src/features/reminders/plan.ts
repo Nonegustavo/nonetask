@@ -1,6 +1,6 @@
 import type { DayKey, Entry } from '../../db/types'
 import { dayRange, dayTime, shiftDay } from '../../lib/dates'
-import { instanceId, occurrences } from '../journal/repeat'
+import { instanceId, occurrences, seriesTemplate } from '../journal/repeat'
 
 /** How many days ahead the phone keeps reminders set, so they ring even if the app isn't opened. */
 export const AHEAD_DAYS = 7
@@ -56,6 +56,6 @@ export function reminderPlan(entries: Entry[], sources: Entry[], now: number, to
     add(entry, entry.id, entry.date)
   }
   const written = new Set(entries.map((e) => e.id))
-  for (const { source, day } of occurrences(sources, dayRange(today, last), written)) add(source, instanceId(source.id, day), day)
+  for (const { source, day } of occurrences(sources, dayRange(today, last), written)) add(seriesTemplate(source), instanceId(source.id, day), day)
   return reminders.sort((a, b) => a.at - b.at).slice(0, MAX_REMINDERS)
 }

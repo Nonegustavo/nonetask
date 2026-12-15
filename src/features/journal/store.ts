@@ -5,7 +5,7 @@ import type { DayKey, Entry, EntryStatus, Reflection, Repeat } from '../../db/ty
 import { newId } from '../../lib/ids'
 import { markChange } from './marks'
 import { byOrder, indent, isOn, migration, nextOrder, outdent, placeOf, type JournalPage, type Move, type QuickEntry } from './logic'
-import { fallsOn, instanceId, repeatCopy, repeats } from './repeat'
+import { fallsOn, instanceId, lookOf, repeatCopy, repeats } from './repeat'
 import { holidaySettings, setHolidaySettings } from '../../lib/holidays'
 import { SETTINGS_ID } from '../../db/schema'
 import { shiftDay } from '../../lib/dates'
@@ -163,7 +163,11 @@ export async function setRepeat(id: string, repeat: Omit<Repeat, 'from'> | undef
     if (source) {
       const from = source.repeat?.from ?? (source.date && source.date > today ? source.date : today)
       // The series' end and a first bullet deleted alone stay as they were when only the rule changes.
-      const kept = { ...(source.repeat?.until && { until: source.repeat.until }), ...(source.repeat?.keepsGoing && { keepsGoing: true as const }) }
+      const kept = {
+        ...(source.repeat?.until && { until: source.repeat.until }),
+        ...(source.repeat?.keepsGoing && { keepsGoing: true as const }),
+        ...(source.repeat?.look && { look: source.repeat.look }),
+      }
       await database.entries.put({ ...source, repeat: repeat && { ...clean(repeat), from, ...kept }, updatedAt: now, dirty: 1 })
     }
     const later = await database.entries.where('date').above(today).filter((e) => e.seriesId === sourceId && e.status === 'open' && !e.deleted).toArray()
@@ -218,7 +222,64 @@ export async function removeFromSeries(id: string, scope: SeriesScope, database:
   return before
 }
 
-/** Puts rows back as they were before a change (the undo of `removeFromSeries`). */
+/** A bullet with what a rapid-logging line says: its kind, text, signs and time. */
+const withQuick = (entry: Entry, quick: QuickEntry): Entry => ({
+  ...entry,
+  type: quick.type,
+  text: quick.text,
+  priority: quick.priority,
+  inspiration: quick.inspiration,
+  marks: quick.marks,
+  time: quick.time,
+})
+
+/**
+ * Changes what a bullet of a repeating series says. `one`: only this day (when it's the series' first
+ * bullet, the next copies keep saying what they said). `following`: this day and the ones after it,
+ * written or not; the days before keep their words. `all`: every day, before and after. Returns the rows
+ * as they were, for an undo.
+ */
+export async function editSeries(id: string, quick: QuickEntry, scope: SeriesScope, database: NoneTaskDB = db): Promise<Entry[]> {
+  const before = await database.transaction('rw', database.entries, async () => {
+    const entry = await database.entries.get(id)
+    if (!entry || entry.deleted) return []
+    const source = entry.seriesId ? await database.entries.get(entry.seriesId) : entry.repeat ? entry : undefined
+    const now = Date.now()
+    const changed: Entry[] = []
+    const put = async (row: Entry, next: Entry) => {
+      changed.push(row)
+      await database.entries.put({ ...next, updatedAt: now, dirty: 1 })
+    }
+    const isSource = !!source && source.id === entry.id
+    if (!source || !source.repeat) {
+      await put(entry, withQuick(entry, quick))
+      return changed
+    }
+    if (scope === 'one') {
+      // The first bullet alone: the copies to come keep what it said until now.
+      if (isSource) await put(entry, withQuick({ ...entry, repeat: { ...source.repeat, look: source.repeat.look ?? lookOf(entry) } }, quick))
+      else await put(entry, withQuick(entry, quick))
+      return changed
+    }
+    const day = entry.date
+    const whole = scope === 'all' || isSource || !day || (source.date !== undefined && source.date >= day)
+    const copies = await database.entries.filter((e) => e.seriesId === source.id && !e.deleted).toArray()
+    for (const copy of copies) if (whole || (!!copy.date && copy.date >= day!)) await put(copy, withQuick(copy, quick))
+    if (whole) {
+      // The first bullet says it again for all of them.
+      const { look: _look, ...rule } = source.repeat
+      await put(source, withQuick({ ...source, repeat: rule }, quick))
+    } else {
+      // The days before keep their words, the first bullet among them; the series says the new ones.
+      await put(source, { ...source, repeat: { ...source.repeat, look: lookOf(withQuick(source, quick)) } })
+    }
+    return changed
+  })
+  if (before.length > 0) notifyLocalChange()
+  return before
+}
+
+/** Puts rows back as they were before a change (the undo of `removeFromSeries` and `editSeries`). */
 export async function putBack(rows: Entry[], database: NoneTaskDB = db): Promise<void> {
   if (rows.length === 0) return
   const now = Date.now()

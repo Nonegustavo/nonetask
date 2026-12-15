@@ -1,12 +1,12 @@
-import { ChevronLeft, ChevronRight, Eye, EyeOff, NotebookPen, Search } from 'lucide-react'
+import { Eye, EyeOff, NotebookPen, Search } from 'lucide-react'
 import { useCallback, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { DayPager } from '../../components/DayPager'
-import { Button, IconButton, Page } from '../../components/ui'
+import { IconButton, Page } from '../../components/ui'
 import { usePage, useSettings } from '../../db/hooks'
 import { updateSettings } from '../../db/settings'
 import { holidayOn, holidaySettings } from '../../lib/holidays'
-import { formatDay, relativeDay, shiftDay, type DayKey } from '../../lib/dates'
+import { formatDay, relativeDay, type DayKey } from '../../lib/dates'
 import { useToday } from '../../lib/useToday'
 import { LinkedLines } from '../linked/LinkedLines'
 import { Bullets } from './Bullets'
@@ -19,7 +19,8 @@ import { ensureRepeats } from './store'
 /**
  * The day's page, as a sheet of the dot-grid notebook: the date at the top, what the other apps bring
  * for the day (workouts, habits, bills), the bullets written, the next empty line to write on, and the
- * day's reflection at the bottom. Swiping sideways turns the page to the day before or after.
+ * day's reflection at the bottom. Swiping sideways turns the page to the day before or after; the Hoje
+ * tab brings back today.
  */
 export default function TodayPage() {
   const today = useToday()
@@ -67,17 +68,6 @@ export default function TodayPage() {
           >
             {hideDone ? <EyeOff size={19} /> : <Eye size={19} />}
           </IconButton>
-          <IconButton label="Dia anterior" onClick={() => turn(shiftDay(day, -1))}>
-            <ChevronLeft size={20} />
-          </IconButton>
-          {day !== today && (
-            <Button size="sm" onClick={() => turn(today)}>
-              Hoje
-            </Button>
-          )}
-          <IconButton label="Próximo dia" onClick={() => turn(shiftDay(day, 1))}>
-            <ChevronRight size={20} />
-          </IconButton>
         </>
       }
     >
@@ -92,7 +82,9 @@ export default function TodayPage() {
 function DayPaper({ day, today, autoFocus }: { day: DayKey; today: DayKey; autoFocus: boolean }) {
   const page: JournalPage = { log: 'daily', date: day }
   const entries = usePage(page)
-  const holiday = holidayOn(day, holidaySettings(useSettings().holidays))
+  const settings = useSettings()
+  const holiday = holidayOn(day, holidaySettings(settings.holidays))
+  const { hideDone } = settings
   // The repeating bullets of today, or of a day ahead being planned, are written on its page. A day
   // that passed keeps what it had.
   useEffect(() => {
@@ -116,9 +108,12 @@ function DayPaper({ day, today, autoFocus }: { day: DayKey; today: DayKey; autoF
       <LinkedLines day={day} today={today} />
       <Bullets page={page} entries={entries} empty="" />
       <QuickAdd key={day} page={page} autoFocus={autoFocus} />
-      <div className="mt-(--g)">
-        <ReflectionCard page={{ date: day }} title="Reflexão do dia" onPaper />
-      </div>
+      {/* Hiding what's done hides the day's reflection too: the page keeps only what's still to do. */}
+      {!hideDone && (
+        <div className="mt-(--g)">
+          <ReflectionCard page={{ date: day }} title="Reflexão do dia" onPaper />
+        </div>
+      )}
     </article>
   )
 }

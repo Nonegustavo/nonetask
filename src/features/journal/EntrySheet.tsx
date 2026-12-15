@@ -13,7 +13,7 @@ import { useToday } from '../../lib/useToday'
 import { futureMonths, LOG_LABEL, parseQuick, quickText, type JournalPage, type QuickEntry } from './logic'
 import { entryMarks, extraSymbols, signifiersOf } from './marks'
 import { RepeatField } from './RepeatField'
-import { editEntry, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, removeFromSeries, setStatus, type SeriesScope } from './store'
+import { editEntry, editSeries, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, removeFromSeries, setStatus, type SeriesScope } from './store'
 
 /** Whether a bullet can still be carried to another page: an open task, or an event the future log kept. */
 export const canMigrate = (entry: Entry): boolean =>
@@ -47,17 +47,28 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
   const toast = useToast()
   // A bullet of a repeating series asks which of its days go.
   const inSeries = !!entry.seriesId || !!entry.repeat
-  const [asking, setAsking] = useState(false)
+  // Which question about the series is open: what to delete, or what to change.
+  const [asking, setAsking] = useState<'remove' | 'edit'>()
   const removeSeries = (scope: SeriesScope) =>
     void removeFromSeries(entry.id, scope).then((rows) => {
       onClose()
       if (rows.length > 0) toast({ message: SERIES_DONE[scope], action: { label: 'Desfazer', onClick: () => void putBack(rows) } })
     })
   const changed = quick !== undefined && quickText(quick) !== quickText(entry)
+  const editInSeries = (scope: SeriesScope) => {
+    if (!quick) return
+    void editSeries(entry.id, quick, scope).then((rows) => {
+      onClose()
+      if (rows.length > 0) toast({ message: SERIES_EDITED[scope], action: { label: 'Desfazer', onClick: () => void putBack(rows) } })
+    })
+  }
 
   function save(event: FormEvent) {
     event.preventDefault()
-    if (quick && changed) void editEntry(entry.id, quick)
+    if (!quick || !changed) return onClose()
+    // A bullet that repeats asks which of its days change, as deleting one does.
+    if (inSeries) return setAsking('edit')
+    void editEntry(entry.id, quick)
     onClose()
   }
 
@@ -109,10 +120,13 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
           </div>
         </div>
         {entry.log === 'daily' && <RepeatField entry={entry} />}
-        {changed && (
+        {changed && asking !== 'edit' && (
           <Button type="submit" variant="primary" className="w-full">
             Salvar
           </Button>
+        )}
+        {asking === 'edit' && (
+          <SeriesQuestion label="Alterar a repetição" lead="Esta anotação se repete. Alterar:" onPick={editInSeries} onCancel={() => setAsking(undefined)} />
         )}
       </form>
 
@@ -176,9 +190,9 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
           size="sm"
           variant="ghost"
           className="ml-auto text-critical"
-          aria-expanded={inSeries ? asking : undefined}
+          aria-expanded={inSeries ? asking === 'remove' : undefined}
           onClick={() => {
-            if (inSeries) return setAsking((now) => !now)
+            if (inSeries) return setAsking((now) => (now === 'remove' ? undefined : 'remove'))
             removeWithUndo(db.entries, entry.id, 'Anotação apagada')
             onClose()
           }}
@@ -186,27 +200,52 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
           <Trash2 size={16} /> Apagar
         </Button>
       </div>
-      {asking && (
-        <div role="group" aria-label="Apagar a repetição" className="mt-3 space-y-2 rounded-xl border border-line p-3">
-          <p className="text-sm font-medium text-ink">Esta anotação se repete. Apagar:</p>
-          <div className="flex flex-col gap-2">
-            <Button size="sm" onClick={() => removeSeries('one')}>
-              Só este dia
-            </Button>
-            <Button size="sm" onClick={() => removeSeries('following')}>
-              Este e os seguintes
-            </Button>
-            <Button size="sm" className="text-critical" onClick={() => removeSeries('all')}>
-              Todos, antes e depois
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
-              Cancelar
-            </Button>
-          </div>
-        </div>
+      {asking === 'remove' && (
+        <SeriesQuestion label="Apagar a repetição" lead="Esta anotação se repete. Apagar:" danger onPick={removeSeries} onCancel={() => setAsking(undefined)} />
       )}
     </Modal>
   )
+}
+
+/** Which days of a repeating bullet a change or a deletion takes. */
+function SeriesQuestion({
+  label,
+  lead,
+  danger,
+  onPick,
+  onCancel,
+}: {
+  label: string
+  lead: string
+  danger?: boolean
+  onPick: (scope: SeriesScope) => void
+  onCancel: () => void
+}) {
+  return (
+    <div role="group" aria-label={label} className="mt-3 space-y-2 rounded-xl border border-line p-3">
+      <p className="text-sm font-medium text-ink">{lead}</p>
+      <div className="flex flex-col gap-2">
+        <Button size="sm" onClick={() => onPick('one')}>
+          Só este dia
+        </Button>
+        <Button size="sm" onClick={() => onPick('following')}>
+          Este e os seguintes
+        </Button>
+        <Button size="sm" className={cx(danger && 'text-critical')} onClick={() => onPick('all')}>
+          Todos, antes e depois
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onCancel}>
+          Cancelar
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+const SERIES_EDITED: Record<SeriesScope, string> = {
+  one: 'Alterada só neste dia',
+  following: 'Alterada deste dia em diante',
+  all: 'Alterada em todos os dias',
 }
 
 const SERIES_DONE: Record<SeriesScope, string> = {

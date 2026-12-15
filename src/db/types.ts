@@ -76,6 +76,21 @@ export interface Repeat {
   shift?: 'next' | 'previous'
   /** The series' first bullet was deleted alone ("só este"): the series goes on without it. */
   keepsGoing?: true
+  /**
+   * What the copies say when it isn't what the first bullet says: the first bullet was changed alone
+   * ("só este"), or the days from one on were ("este e os seguintes").
+   */
+  look?: SeriesLook
+}
+
+/** What a bullet of a series says: its kind, text, signs and time. */
+export interface SeriesLook {
+  type: EntryType
+  text: string
+  priority?: boolean
+  inspiration?: boolean
+  marks?: string[]
+  time?: string
 }
 
 /** The three kinds of bullet: a task (•), an event (○) and a note (–). */

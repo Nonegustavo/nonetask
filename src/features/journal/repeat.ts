@@ -1,4 +1,4 @@
-import type { DayKey, Entry, Repeat } from '../../db/types'
+import type { DayKey, Entry, Repeat, SeriesLook } from '../../db/types'
 import { shiftDay } from '../../lib/dates'
 import { isWorkday, type HolidaySettings } from '../../lib/holidays'
 import { dayOfMonth, monthOf } from '../../lib/months'
@@ -55,8 +55,29 @@ export function fallsOn(source: Pick<Entry, 'date' | 'repeat'>, day: DayKey, set
   return false
 }
 
-/** The copy of a repeating bullet for a day: open, with what the source says now. */
-export function repeatCopy(source: Entry, day: DayKey, order: number): Omit<Entry, 'updatedAt' | 'deleted' | 'dirty'> {
+/** What a bullet says, as a series keeps it. */
+export const lookOf = (entry: Pick<Entry, 'type' | 'text' | 'priority' | 'inspiration' | 'marks' | 'time'>): SeriesLook => ({
+  type: entry.type,
+  text: entry.text,
+  ...(entry.priority && { priority: true }),
+  ...(entry.inspiration && { inspiration: true }),
+  ...(entry.marks?.length && { marks: [...entry.marks] }),
+  ...(entry.time && { time: entry.time }),
+})
+
+/**
+ * The first bullet of a series as its next copies should read: itself, or what the series keeps apart
+ * (`repeat.look`) when the first bullet or the days from one on were changed alone.
+ */
+export function seriesTemplate(source: Entry): Entry {
+  const look = source.repeat?.look
+  if (!look) return source
+  return { ...source, priority: undefined, inspiration: undefined, marks: undefined, time: undefined, ...look }
+}
+
+/** The copy of a repeating bullet for a day: open, with what the series says now. */
+export function repeatCopy(series: Entry, day: DayKey, order: number): Omit<Entry, 'updatedAt' | 'deleted' | 'dirty'> {
+  const source = seriesTemplate(series)
   return {
     id: instanceId(source.id, day),
     type: source.type,
