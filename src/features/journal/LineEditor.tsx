@@ -1,9 +1,11 @@
-import { ArrowDown, ArrowUp, Check, Clock, CornerDownLeft, ListIndentDecrease, ListIndentIncrease } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Clock, CornerDownLeft, ListIndentDecrease, ListIndentIncrease, Paperclip } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
-import type { EntryType } from '../../db/types'
+import type { Attachment, EntryType } from '../../db/types'
+import { AttachmentChips } from '../attachments/AttachmentChips'
+import { AttachSheet } from '../attachments/AttachSheet'
 import { feedback } from '../../lib/haptics'
 import { leadingSigns, nextType, parseQuick, type QuickEntry } from './logic'
 import { extraSymbols, signifiersOf } from './marks'
@@ -71,6 +73,10 @@ export function LineEditor({
   // A bullet that exists already has its kind; a new line takes the first sign of kind typed at its start.
   const [kindTaken, setKindTaken] = useState(!!editing)
   const [choosing, setChoosing] = useState(false)
+  // What the next line carries attached, until it is written.
+  const [attach, setAttach] = useState<Attachment[]>([])
+  const [attaching, setAttaching] = useState(false)
+  const attachingNow = useRef(false)
   const [focused, setFocused] = useState(false)
   const form = useRef<HTMLFormElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -79,9 +85,11 @@ export function LineEditor({
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   // The text only: the signs live in their squares. A time typed in the new line ("9h reunião") is read.
-  const words = parseQuick(text, picked, extra, { signs: false, time: !editing })
+  // A line with nothing written but something attached is a bullet too (the attachment is its text).
+  const words = parseQuick(text, picked, extra, { signs: false, time: !editing }) ?? (attach.length > 0 ? { type: picked, text: '' } : undefined)
   const quick: QuickEntry | undefined = words && {
     ...words,
+    ...(attach.length > 0 && { attach }),
     type: picked,
     ...(marks.includes('*') && { priority: true }),
     ...(marks.includes('!') && { inspiration: true }),
@@ -124,6 +132,7 @@ export function LineEditor({
     setText('')
     setTime('')
     setMarks([])
+    setAttach([])
     setKindTaken(false)
   }
 
@@ -198,7 +207,7 @@ export function LineEditor({
         // keyboard), nor while the signifiers are being picked.
         clearTimeout(leaving.current)
         leaving.current = setTimeout(() => {
-          if (moving.current || choosing || form.current?.contains(document.activeElement)) return
+          if (moving.current || choosing || attachingNow.current || form.current?.contains(document.activeElement)) return
           current.current.onClose?.(current.current.quick, true)
         }, 400)
       }}
@@ -259,6 +268,25 @@ export function LineEditor({
           'focus:shadow-[inset_0_-1.5px_0_var(--accent-ink)]',
         )}
       />
+      {attach.length > 0 && (
+        <AttachmentChips attach={attach} onRemove={(index) => setAttach((now) => now.filter((_, i) => i !== index))} className="mr-1 h-(--g) shrink-0 flex-nowrap" />
+      )}
+      {!editing && (
+        <button
+          type="button"
+          aria-label="Anexar"
+          title="Anexar link, dia, coleção, foto, áudio ou desenho"
+          // The tap mustn't take the keyboard from the line.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            attachingNow.current = true
+            setAttaching(true)
+          }}
+          className={cx('g-cell flex items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-ink', !focused && !attach.length && 'max-lg:hidden')}
+        >
+          <Paperclip size={16} />
+        </button>
+      )}
       <button
         type="submit"
         disabled={!editing && !quick}
@@ -274,6 +302,16 @@ export function LineEditor({
           onToggle={(symbol, on) => setMarks((now) => (on ? [...now.filter((m) => m !== symbol), symbol] : now.filter((m) => m !== symbol)))}
           onClose={() => {
             setChoosing(false)
+            input.current?.focus({ preventScroll: true })
+          }}
+        />
+      )}
+      {attaching && (
+        <AttachSheet
+          onAttach={(attachment) => setAttach((now) => [...now, attachment])}
+          onClose={() => {
+            attachingNow.current = false
+            setAttaching(false)
             input.current?.focus({ preventScroll: true })
           }}
         />

@@ -4,7 +4,8 @@ import { db, PULL_CURSOR } from '../db/schema'
 import { clearMirror, syncLinked } from '../features/linked/sync'
 import { syncOnce } from './engine'
 import { describeSyncError } from './errors'
-import { supabase, supabaseRemote } from './supabase'
+import { setFileStore, syncFiles } from '../features/attachments/files'
+import { supabase, supabaseFiles, supabaseRemote } from './supabase'
 
 export interface SyncState {
   /** False when the build has no Supabase URL/key: the app works offline-only. */
@@ -74,6 +75,9 @@ export async function syncNow(): Promise<void> {
     await syncOnce(db, supabaseRemote(supabase))
     // NoneFit's and NoneCash's rows for the day's page, and what was checked off here for them.
     await syncLinked(supabase)
+    // The attachments' files, in Storage: sent from here, or taken out once deleted for good.
+    const user = (await supabase.auth.getSession()).data.session?.user.id
+    if (user) await syncFiles(db, supabaseFiles(supabase), user)
     const now = Date.now()
     await db.meta.put({ key: LAST_OK_KEY, value: now }).catch(() => undefined)
     setState({ phase: 'idle', lastSyncAt: now, lastOkAt: now })
@@ -115,6 +119,8 @@ export function startSync(): void {
     const email = session?.user.email ?? null
     if (session) {
       setState({ email, authChecked: true, expired: false, accountEmail: email ?? undefined })
+      // Photos and audio from the other devices can be fetched from now on.
+      if (supabase) setFileStore(supabaseFiles(supabase))
       // Remembered so a lost session later reads as expired, not as signed out on purpose.
       void db.meta.put({ key: ACCOUNT_KEY, value: { email } }).catch(() => undefined)
       scheduleSync(0)

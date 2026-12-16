@@ -15,6 +15,7 @@ const ZenPage = lazy(() => import('./features/zen/ZenPage'))
 const CollectionsPage = lazy(() => import('./features/collections/CollectionsPage'))
 const CollectionPage = lazy(() => import('./features/collections/CollectionPage'))
 const TrashPage = lazy(() => import('./features/trash/TrashPage'))
+const AttachmentsPage = lazy(() => import('./features/attachments/AttachmentsPage'))
 
 const router = createHashRouter([
   // Modo zen: the day's tasks alone, outside the app's frame (no menu).
@@ -41,6 +42,7 @@ const router = createHashRouter([
       { path: 'colecoes', element: <CollectionsPage /> },
       { path: 'colecoes/:id', element: <CollectionPage /> },
       { path: 'lixeira', element: <TrashPage /> },
+      { path: 'anexos', element: <AttachmentsPage /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

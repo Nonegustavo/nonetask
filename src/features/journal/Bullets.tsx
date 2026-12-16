@@ -15,6 +15,7 @@ import { byOrder, hideDoneLines, indent, isStale, pageKey, pageLines, quickText,
 import { entryMarks } from './marks'
 import { MarkCell, MarkPicker } from './MarkControls'
 import { SignActions } from './SignActions'
+import { AttachmentChips } from '../attachments/AttachmentChips'
 import { Sign, signShape } from './Sign'
 import { fullIndex, useReorder, type Dragging } from './reorder'
 import { addEntry, addEntryAt, editEntry, indentEntry, nudgeEntry, outdentEntry, reorderEntry } from './store'
@@ -265,7 +266,7 @@ function BulletRow({
         ref={content}
         type="button"
         onClick={onEdit}
-        className={cx('g-line min-w-0 flex-1 rounded-md text-left hover:bg-surface-2', closed && 'text-muted')}
+        className={cx('g-line min-w-0 rounded-md text-left hover:bg-surface-2', (entry.text || !entry.attach?.length) && 'flex-1', closed && 'text-muted')}
       >
         <LineText entry={entry} struck={cancelled} />
         {stale && (
@@ -280,6 +281,13 @@ function BulletRow({
           <Repeat size={13} aria-label="Repete" className="ml-1.5 inline align-[-1px] text-muted" />
         )}
       </button>
+      {/* What is attached, at the end of the line (a bullet with no words is only its attachments). */}
+      {entry.attach && entry.attach.length > 0 && (
+        <AttachmentChips
+          attach={entry.attach}
+          className={cx('min-h-(--g) min-w-0', entry.text ? 'ml-1 max-w-[55%] shrink-0 justify-end' : 'flex-1')}
+        />
+      )}
     </li>
   )
 }

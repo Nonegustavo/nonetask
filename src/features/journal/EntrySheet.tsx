@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, CornerDownRight, CornerUpLeft, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, CornerDownRight, CornerUpLeft, Paperclip, Trash2, Undo2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Modal } from '../../components/Modal'
 import { useRemoveWithUndo } from '../../components/SwipeToDelete'
@@ -14,6 +14,9 @@ import { futureMonths, LOG_LABEL, quickText, type JournalPage, type QuickEntry }
 import { entryMarks, signifiersOf } from './marks'
 import { Sign, signShape } from './Sign'
 import { RepeatField } from './RepeatField'
+import { AttachmentChips } from '../attachments/AttachmentChips'
+import { AttachSheet } from '../attachments/AttachSheet'
+import { attachTo, detach } from '../attachments/store'
 import { editEntry, editSeries, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, removeFromSeries, setStatus, type SeriesScope } from './store'
 
 /** Whether a bullet can still be carried to another page: an open task, or an event the future log kept. */
@@ -59,6 +62,7 @@ export function EntrySheet({ page, entry, draft, onClose }: { page: JournalPage;
   const inSeries = !!entry.seriesId || !!entry.repeat
   // Which question about the series is open: what to delete, or what to change.
   const [asking, setAsking] = useState<'remove' | 'edit' | undefined>(draft ? 'edit' : undefined)
+  const [attaching, setAttaching] = useState(false)
   const removeSeries = (scope: SeriesScope) =>
     void removeFromSeries(entry.id, scope).then((rows) => {
       onClose()
@@ -159,6 +163,17 @@ export function EntrySheet({ page, entry, draft, onClose }: { page: JournalPage;
           <SeriesQuestion label="Alterar a repetição" lead="Esta anotação se repete. Alterar:" onPick={editInSeries} onCancel={() => setAsking(undefined)} />
         )}
       </form>
+
+      <div className="mt-3">
+        <p className="mb-1.5 text-sm font-medium text-ink-2">Anexos</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {entry.attach && entry.attach.length > 0 && <AttachmentChips attach={entry.attach} onRemove={(index) => void detach(entry.id, index)} />}
+          <Button size="sm" variant="ghost" onClick={() => setAttaching(true)}>
+            <Paperclip size={16} /> Anexar
+          </Button>
+        </div>
+      </div>
+      {attaching && <AttachSheet onAttach={(attachment) => void attachTo(entry.id, attachment)} onClose={() => setAttaching(false)} />}
 
       {entry.migrationCount > 0 && (
         <p className="mt-3 text-sm text-ink-2">

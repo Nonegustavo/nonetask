@@ -1,4 +1,4 @@
-import type { DayKey, Entry, EntryLog, EntryStatus, EntryType, MonthKey, Place } from '../../db/types'
+import type { Attachment, DayKey, Entry, EntryLog, EntryStatus, EntryType, MonthKey, Place } from '../../db/types'
 import { monthOf, shiftMonth } from '../../lib/months'
 import { firstGrapheme } from './marks'
 
@@ -22,6 +22,8 @@ export interface QuickEntry {
   /** Other signifiers, by symbol. */
   marks?: string[]
   time?: string
+  /** What the new line carries attached (a bullet can be only that). */
+  attach?: Attachment[]
 }
 
 const SIGNS: Record<string, Partial<QuickEntry>> = {

@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { BUCKET, type FileStore } from '../features/attachments/files'
 import type { PulledRecord, Remote } from './engine'
 
 const url = import.meta.env.VITE_SUPABASE_URL
@@ -28,6 +29,26 @@ export function supabaseRemote(client: SupabaseClient): Remote {
         .limit(limit)
       if (error) throw new Error(error.message)
       return data as PulledRecord[]
+    },
+  }
+}
+
+/** The attachments' files (photos, audio), in the private bucket: each user writes and reads only in their own folder. */
+export function supabaseFiles(client: SupabaseClient): FileStore {
+  const bucket = () => client.storage.from(BUCKET)
+  return {
+    async upload(path, blob, mime) {
+      const { error } = await bucket().upload(path, blob, { contentType: mime, upsert: true, cacheControl: '31536000' })
+      if (error) throw new Error(error.message)
+    },
+    async remove(path) {
+      const { error } = await bucket().remove([path])
+      if (error) throw new Error(error.message)
+    },
+    async download(path) {
+      const { data, error } = await bucket().download(path)
+      if (error || !data) throw new Error(error?.message ?? 'Não foi possível baixar o anexo.')
+      return data
     },
   }
 }
