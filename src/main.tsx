@@ -3,6 +3,7 @@ import './ota/early'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { startCaretInView } from './lib/caretInView'
 import { bundleStarted, switchBundle } from './ota/boot'
 import { startDaily } from './features/journal/daily'
 import { startReminders } from './features/reminders/native'
@@ -21,6 +22,8 @@ async function boot() {
   if (await switchBundle().catch(() => false)) return
 
   startSync()
+  // The line being written stays in sight when the keyboard comes up.
+  startCaretInView()
   // Today's repeating bullets, the phone's alarms for the bullets with a time, and the home-screen widget.
   startDaily()
   startReminders()
