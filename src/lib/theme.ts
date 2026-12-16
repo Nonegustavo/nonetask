@@ -25,9 +25,25 @@ function paint(theme: Theme) {
   root.style.colorScheme = resolved
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR_COLOR[resolved])
   document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', resolved)
-  if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('SystemBars')) {
+  paintStatusBar(resolved)
+}
+
+/**
+ * The status bar's icons as the phone shows them now. The installed app opens with light icons (its
+ * dark theme), so nothing is asked of the phone while the app stays dark: only a light page (dark icons)
+ * and the way back from it. That keeps the dark app away from the native call entirely.
+ */
+let statusBar: 'light' | 'dark' = 'dark'
+
+function paintStatusBar(resolved: 'light' | 'dark') {
+  if (resolved === statusBar) return
+  try {
+    if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('SystemBars')) return
+    statusBar = resolved
     // Light: dark icons on the light page.
     SystemBars.setStyle({ style: resolved === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(() => undefined)
+  } catch {
+    // The icons stay as they are; the page itself is in the right theme.
   }
 }
 
