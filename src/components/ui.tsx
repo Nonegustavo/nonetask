@@ -21,6 +21,12 @@ export function cx(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(' ')
 }
 
+/**
+ * Room under a screen's last card for the bottom bar on the phone (and the device's own bar under it):
+ * just that, so a page that fits the screen doesn't scroll into empty space.
+ */
+const BOTTOM_ROOM = 'pb-[calc(env(safe-area-inset-bottom)+4.75rem)]'
+
 export function Page({
   title,
   subtitle,
@@ -48,7 +54,8 @@ export function Page({
       ref={ref}
       data-tone={tone}
       className={cx(
-        'mx-auto w-full max-w-3xl px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-36 lg:px-10 lg:pt-8 lg:pb-12',
+        'mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-4 pt-[max(env(safe-area-inset-top),1rem)] lg:px-10 lg:pt-8 lg:pb-8',
+        BOTTOM_ROOM,
         wide && 'lg:max-w-6xl',
         shown ? 'animate-enter' : 'opacity-0',
       )}
@@ -66,7 +73,7 @@ export function Page({
         </div>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </header>
-      <div className="space-y-4">{children}</div>
+      <div className="flex flex-1 flex-col space-y-4">{children}</div>
     </div>
   )
   return tone ? <ToneContext value={tone}>{page}</ToneContext> : page
@@ -148,7 +155,7 @@ const variants: Record<Variant, string> = {
   primary: 'bg-accent font-semibold text-on-accent hover:brightness-110',
   secondary: 'border border-line bg-surface text-ink hover:bg-surface-2',
   ghost: 'text-ink-2 hover:bg-surface-2',
-  danger: 'bg-critical font-semibold text-on-accent hover:brightness-110',
+  danger: 'bg-critical font-semibold text-on-critical hover:brightness-110',
 }
 
 export function Button({
@@ -348,7 +355,7 @@ export function Segmented<T extends string>({
 
   return (
     <div ref={group} role="radiogroup" aria-label={label} className="relative inline-flex max-w-full rounded-[10px] bg-plane p-1">
-      <span ref={pill} aria-hidden className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-lg bg-accent/18 opacity-0" />
+      <span ref={pill} aria-hidden className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-lg bg-accent/18 opacity-0 light:bg-accent/28" />
       {options.map((option, index) => (
         <button
           key={option.value}

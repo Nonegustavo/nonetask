@@ -1,7 +1,10 @@
 import { CalendarDays, CalendarRange, NotebookPen, RotateCcw, Search, Settings, type LucideIcon } from 'lucide-react'
 import { Suspense, useEffect } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useReviewCount } from '../db/hooks'
+import { db, SETTINGS_ID } from '../db/schema'
+import { applyTheme } from '../lib/theme'
 import { SyncLine } from '../features/settings/SyncLine'
 import { AppIcon, appName, type FamilyApp } from './AppIcon'
 import { ToneContext, type Tone } from './tone'
@@ -86,7 +89,19 @@ window.nonetaskBack = () => {
   return 'handled'
 }
 
+/**
+ * The theme of the settings (light, dark or the device's), on the page. Only once they are read: before
+ * that, the one index.html put there from the last time stays (no flash of the other theme).
+ */
+function useTheme() {
+  const theme = useLiveQuery(async () => (await db.settings.get(SETTINGS_ID))?.theme ?? 'system', [], null)
+  useEffect(() => {
+    if (theme) applyTheme(theme)
+  }, [theme])
+}
+
 export function Layout() {
+  useTheme()
   const { pathname } = useLocation()
   const tone = toneFor(pathname)
   const waiting = useReviewCount()

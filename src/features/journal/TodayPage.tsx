@@ -88,8 +88,8 @@ export default function TodayPage() {
       }
     >
       <WeekStrip day={marked} today={today} onPick={turn} />
-      <div className="lg:flex">
-        <div className="min-w-0 lg:flex-1">
+      <div className="flex flex-1 flex-col lg:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col">
           <DayPager date={day} onChange={turn} onDrag={dragging}>
             {drawDay}
           </DayPager>
@@ -119,7 +119,7 @@ function DayPaper({ day, today, autoFocus }: { day: DayKey; today: DayKey; autoF
     if (day >= today) void ensureRepeats(day)
   }, [day, today])
   return (
-    <article className="paper min-h-[calc(var(--g)*22)]" aria-label={formatDay(day)} data-day={day}>
+    <article className="paper flex-1" aria-label={formatDay(day)} data-day={day}>
       {/* Two rows of the grid: the day's number, big, in the orange, and the weekday and the month beside it. */}
       <header className="mb-(--g) flex h-[calc(var(--g)*2)] items-center gap-2.5">
         <span className="-ml-1 bg-paper px-1 font-display text-[46px] leading-none font-bold text-accent-ink tabular-nums">

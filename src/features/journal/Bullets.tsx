@@ -96,7 +96,7 @@ function BulletRow({
       onPointerDown={onHold}
       className={cx(
         'g-line relative flex items-start select-none [-webkit-touch-callout:none]',
-        lifted && 'z-10 rounded-md bg-surface-2 shadow-lg shadow-black/40 ring-1 ring-line',
+        lifted && 'z-10 rounded-md bg-surface-2 shadow-lg shadow-black/40 ring-1 light:shadow-black/10 ring-line',
       )}
       style={{ ...indentStyle(depth), ...(lifted && { transform: `translateY(${lifted.dy}px)` }) }}
     >

@@ -498,14 +498,15 @@ export function SwipePager<K extends string>({
 
   return (
     // pan-y: up and down stay the browser's scroll; sideways comes here.
-    <div ref={viewport} data-pager="" className="touch-pan-y touch-pinch-zoom">
-      <div ref={track} className="relative">
+    <div ref={viewport} data-pager="" className="flex flex-1 touch-pan-y touch-pinch-zoom flex-col">
+      {/* Down to the bottom of the screen: a short page still reaches it (see Page), a long one scrolls. */}
+      <div ref={track} className="relative flex flex-1 flex-col">
         {slots.map(({ key, side, ready: drawnAhead }) => (
           <div
             key={key}
             inert={side !== 0}
             data-ready={drawnAhead ? side : undefined}
-            className={cx(side !== 0 && 'absolute inset-x-0 top-0', className)}
+            className={cx('flex flex-col', side !== 0 ? 'absolute inset-x-0 top-0 min-h-full' : 'flex-1', className)}
             style={
               side
                 ? { transform: `translateX(calc(${side} * (100% + var(--pager-gap, 2rem))))`, ...(drawnAhead ? READY_STYLE : {}) }

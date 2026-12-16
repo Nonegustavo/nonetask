@@ -86,7 +86,7 @@ function MonthPaper({ month, today }: { month: MonthKey; today: DayKey }) {
   const [y, m] = month.split('-')
 
   return (
-    <article className="paper min-h-[calc(var(--g)*22)]" aria-label={monthLabel(month)}>
+    <article className="paper flex-1" aria-label={monthLabel(month)}>
       <header className="mb-(--g)">
         <p className="g-line font-display text-sm font-medium text-ink-2 tabular-nums">
           {m}/{y}
