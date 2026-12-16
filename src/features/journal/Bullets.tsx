@@ -16,6 +16,7 @@ import { entryMarks } from './marks'
 import { MarkCell, MarkPicker } from './MarkControls'
 import { SignActions } from './SignActions'
 import { AttachmentChips } from '../attachments/AttachmentChips'
+import { Formatted } from './Formatted'
 import { Sign, signShape } from './Sign'
 import { fullIndex, useReorder, type Dragging } from './reorder'
 import { addEntry, addEntryAt, editEntry, indentEntry, nudgeEntry, outdentEntry, reorderEntry } from './store'
@@ -307,7 +308,9 @@ export function LineText({ entry, struck }: { entry: Pick<Entry, 'time' | 'text'
   return (
     <span className={cx(struck && 'strike')}>
       {entry.time && <span className="mr-1.5 font-display text-sm leading-none tabular-nums text-ink-2">{entry.time}</span>}
-      <span className={cx(entry.type === 'note' && !struck && 'text-ink-2')}>{entry.text}</span>
+      <span className={cx(entry.type === 'note' && !struck && 'text-ink-2')}>
+        <Formatted text={entry.text} />
+      </span>
     </span>
   )
 }

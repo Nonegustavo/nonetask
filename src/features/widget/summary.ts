@@ -2,6 +2,7 @@ import type { DayKey, Entry } from '../../db/types'
 import { dayRange, shiftDay } from '../../lib/dates'
 import { bulletSign, pageLines } from '../journal/logic'
 import { instanceId, occurrences, repeatCopy } from '../journal/repeat'
+import { plainText } from '../journal/inline'
 
 /** How far ahead the widget knows the pages, so it stays right for days without the app. */
 export const AHEAD_DAYS = 6
@@ -49,7 +50,7 @@ export function widgetData(entries: Entry[], sources: Entry[], today: DayKey): W
       .map(({ entry, depth }) => ({
         sign: bulletSign(entry),
         time: entry.time ?? '',
-        text: entry.text,
+        text: plainText(entry.text),
         closed: entry.status !== 'open',
         cancelled: entry.status === 'cancelled',
         depth: Math.min(depth, 3),

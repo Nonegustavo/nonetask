@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, Clock, CornerDownLeft, ListIndentDecrease, ListIndentIncrease, Paperclip } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Clock, CornerDownLeft, ListIndentDecrease, ListIndentIncrease, Paperclip, Bold, Italic, Underline } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cx } from '../../components/ui'
@@ -8,6 +8,8 @@ import { AttachmentChips } from '../attachments/AttachmentChips'
 import { AttachSheet } from '../attachments/AttachSheet'
 import { feedback } from '../../lib/haptics'
 import { leadingSigns, nextType, parseQuick, type QuickEntry } from './logic'
+import { Formatted } from './Formatted'
+import { hasInline } from './inline'
 import { extraSymbols, signifiersOf } from './marks'
 import { MarkSlot, SignifierPicker } from './MarkControls'
 import { Sign, signShape } from './Sign'
@@ -83,6 +85,13 @@ export function LineEditor({
   // A move asked from the keyboard or the bar: the line comes back to the keyboard where it lands.
   const moving = useRef(false)
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const mirror = useRef<HTMLSpanElement>(null)
+  const formatted = hasInline(text)
+  // The copy under the field follows it when a long line scrolls sideways.
+  const follow = () => {
+    if (mirror.current && input.current) mirror.current.style.transform = `translateX(${-input.current.scrollLeft}px)`
+  }
+  useLayoutEffect(follow, [text, formatted])
 
   // The text only: the signs live in their squares. A time typed in the new line ("9h reunião") is read.
   // A line with nothing written but something attached is a bullet too (the attachment is its text).
@@ -149,8 +158,27 @@ export function LineEditor({
     input.current?.focus({ preventScroll: true })
   }
 
+  /** Puts the selection (or the caret) between the symbols of a formatting: ** negrito, * itálico, __ sublinhado. */
+  function wrap(symbol: string) {
+    const field = input.current
+    if (!field) return
+    const from = field.selectionStart ?? text.length
+    const to = field.selectionEnd ?? from
+    setText(text.slice(0, from) + symbol + text.slice(from, to) + symbol + text.slice(to))
+    requestAnimationFrame(() => {
+      field.focus({ preventScroll: true })
+      field.setSelectionRange(from + symbol.length, to + symbol.length)
+    })
+  }
+
   function keys(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing) return
+    // Ctrl+B, Ctrl+I, Ctrl+U on the computer (Cmd on a Mac).
+    const format = (event.ctrlKey || event.metaKey) && !event.altKey && { b: '**', i: '*', u: '__' }[event.key.toLowerCase()]
+    if (format) {
+      event.preventDefault()
+      return wrap(format)
+    }
     if (event.key === 'Tab') {
       event.preventDefault()
       move(event.shiftKey ? moves.outdent : moves.indent)
@@ -251,23 +279,39 @@ export function LineEditor({
           />
         </label>
       )}
-      <input
-        ref={input}
-        value={text}
-        onChange={(event) => change(event.target.value)}
-        onKeyDown={keys}
-        placeholder={editing ? undefined : picked === 'event' ? 'Evento…' : placeholder}
-        aria-label={editing ? 'Texto da anotação' : 'Nova anotação'}
-        enterKeyHint="done"
-        autoComplete="off"
-        autoFocus={autoFocus}
-        data-swipe-through=""
-        className={cx(
-          'g-line h-(--g) min-w-0 flex-1 bg-transparent p-0 text-base text-ink outline-none placeholder:text-muted',
-          // A line to write on: the underline shows only while writing, and the grid stays as it is.
-          'focus:shadow-[inset_0_-1.5px_0_var(--accent-ink)]',
+      {/* With formatting (**negrito**, *itálico*, __sublinhado__), the field's own letters turn clear and a copy
+          under them shows the formatting with its symbols still there, faint; the caret and the selection
+          stay the field's. */}
+      <span className="relative flex min-w-0 flex-1">
+        {formatted && (
+          <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+            <span ref={mirror} className="g-line block h-(--g) text-base whitespace-pre text-ink">
+              <Formatted text={text} marks />
+            </span>
+          </span>
         )}
-      />
+        <input
+          ref={input}
+          value={text}
+          onChange={(event) => change(event.target.value)}
+          onKeyDown={keys}
+          placeholder={editing ? undefined : picked === 'event' ? 'Evento…' : placeholder}
+          aria-label={editing ? 'Texto da anotação' : 'Nova anotação'}
+          enterKeyHint="done"
+          autoComplete="off"
+          autoFocus={autoFocus}
+          data-swipe-through=""
+          onScroll={follow}
+          onSelect={follow}
+          onKeyUp={follow}
+          className={cx(
+            'g-line relative h-(--g) min-w-0 flex-1 bg-transparent p-0 text-base outline-none placeholder:text-muted',
+            formatted ? 'text-transparent caret-[var(--ink)] selection:bg-accent/30' : 'text-ink',
+            // A line to write on: the underline shows only while writing, and the grid stays as it is.
+            'focus:shadow-[inset_0_-1.5px_0_var(--accent-ink)]',
+          )}
+        />
+      </span>
       {attach.length > 0 && (
         <AttachmentChips attach={attach} onRemove={(index) => setAttach((now) => now.filter((_, i) => i !== index))} className="mr-1 h-(--g) shrink-0 flex-nowrap" />
       )}
@@ -316,7 +360,7 @@ export function LineEditor({
           }}
         />
       )}
-      {focused && createPortal(<MovesBar moves={moves} onMove={move} />, document.body)}
+      {focused && createPortal(<MovesBar moves={moves} onMove={move} onFormat={wrap} />, document.body)}
     </form>
   )
 }
@@ -325,8 +369,8 @@ export function LineEditor({
  * Above the phone's keyboard while a line is being written: the moves Tab, Shift+Tab, Page Up and Page
  * Down make on a computer. Tapping them leaves the keyboard up (the field keeps it).
  */
-function MovesBar({ moves, onMove }: { moves: LineMoves; onMove: (go: (() => void) | undefined) => void }) {
-  const button = (label: string, go: (() => void) | undefined, icon: ReactNode) => (
+function MovesBar({ moves, onMove, onFormat }: { moves: LineMoves; onMove: (go: (() => void) | undefined) => void; onFormat: (symbol: string) => void }) {
+  const button = (label: string, go: (() => void) | undefined, icon: ReactNode, run: (go: (() => void) | undefined) => void = onMove) => (
     <button
       type="button"
       aria-label={label}
@@ -335,7 +379,7 @@ function MovesBar({ moves, onMove }: { moves: LineMoves; onMove: (go: (() => voi
       // The tap mustn't take the keyboard from the line.
       onPointerDown={(event) => event.preventDefault()}
       onMouseDown={(event) => event.preventDefault()}
-      onClick={() => onMove(go)}
+      onClick={() => run(go)}
       className="flex h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] text-ink-2 active:bg-surface-2 disabled:opacity-35"
     >
       {icon}
@@ -352,6 +396,10 @@ function MovesBar({ moves, onMove }: { moves: LineMoves; onMove: (go: (() => voi
       {button('Avançar', moves.indent, <ListIndentIncrease size={19} />)}
       {button('Subir', moves.up, <ArrowUp size={19} />)}
       {button('Descer', moves.down, <ArrowDown size={19} />)}
+      <span className="my-2 w-px shrink-0 bg-line" aria-hidden />
+      {button('Negrito', () => onFormat('**'), <Bold size={19} />, (go) => go?.())}
+      {button('Itálico', () => onFormat('*'), <Italic size={19} />, (go) => go?.())}
+      {button('Sublinhar', () => onFormat('__'), <Underline size={19} />, (go) => go?.())}
     </div>
   )
 }

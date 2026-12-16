@@ -1,6 +1,7 @@
 import type { DayKey, Entry } from '../../db/types'
 import { dayRange, dayTime, shiftDay } from '../../lib/dates'
 import { instanceId, occurrences, seriesTemplate } from '../journal/repeat'
+import { plainText } from '../journal/inline'
 
 /** How many days ahead the phone keeps reminders set, so they ring even if the app isn't opened. */
 export const AHEAD_DAYS = 7
@@ -48,7 +49,7 @@ export function reminderPlan(entries: Entry[], sources: Entry[], now: number, to
     if (!entry.time || (entry.type !== 'task' && entry.type !== 'event')) return
     const at = dayTime(day, entry.time) - before * 60_000
     if (at <= now) return
-    reminders.push({ id: notificationId(key), key, at, title: entry.text, body: body(entry, entry.time, before), day })
+    reminders.push({ id: notificationId(key), key, at, title: plainText(entry.text), body: body(entry, entry.time, before), day })
   }
   for (const entry of entries) {
     if (entry.deleted || entry.status !== 'open' || entry.log !== 'daily' || !entry.date) continue

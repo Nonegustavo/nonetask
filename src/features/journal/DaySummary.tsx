@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { cx } from '../../components/ui'
 import type { Entry } from '../../db/types'
+import { plainText } from './inline'
 import { bulletSign, pageLines } from './logic'
 
 /** A day's bullets in the order its page shows them, for a summary of the day. */
@@ -17,7 +18,7 @@ export function SummaryItem({ entry, hideTime, className }: { entry: Entry; hide
       </span>
       <span className={cx('min-w-0 truncate', entry.status === 'cancelled' && 'line-through')}>
         {entry.time && !hideTime && <span className="mr-1 tabular-nums text-ink-2">{entry.time}</span>}
-        {entry.text}
+        {plainText(entry.text)}
       </span>
     </span>
   )
