@@ -33,7 +33,7 @@ export interface Row<T = Record<string, unknown>> {
 
 /** Records of one collection, not deleted. */
 export interface RecordQuery {
-  collection: 'entries' | 'reflections' | 'settings'
+  collection: 'entries' | 'reflections' | 'settings' | 'collections'
   /** Bullets of one log only: daily, monthly or future. */
   log?: 'daily' | 'monthly' | 'future'
   /** Bullets of the days `from`–`to` (data.date). */
@@ -145,6 +145,8 @@ export interface EntryData {
   log?: string
   date?: string
   month?: string
+  /** The collection of a collection's bullet (its id). */
+  collection?: string
   status?: string
   priority?: boolean
   inspiration?: boolean
@@ -285,9 +287,9 @@ export async function readPages(args: unknown, token: string, backend: Backend, 
   const current = today.slice(0, 7)
   const ahead = Array.from({ length: 12 }, (_, i) => shiftMonth(current, i + 1))
 
-  let daily: Row[], monthly: Row[], futureLists: Row[], futureDays: Row[], open: Row[], reflections: Row[], settings: Row[]
+  let daily: Row[], monthly: Row[], futureLists: Row[], futureDays: Row[], open: Row[], reflections: Row[], settings: Row[], collections: Row[]
   try {
-    ;[daily, monthly, futureLists, futureDays, open, reflections, settings] = await Promise.all([
+    ;[daily, monthly, futureLists, futureDays, open, reflections, settings, collections] = await Promise.all([
       all(token, backend, { collection: 'entries', log: 'daily', from, to }),
       // A month's list is what was written for it, the older future log's bullets included.
       withMonth ? all(token, backend, { collection: 'entries', months }) : Promise.resolve([]),
@@ -296,6 +298,8 @@ export async function readPages(args: unknown, token: string, backend: Backend, 
       withOpen ? all(token, backend, { collection: 'entries', openTasks: true }) : Promise.resolve([]),
       all(token, backend, { collection: 'reflections', ids: [...days.map((day) => `day:${day}`), ...(withMonth ? months.map((month) => `month:${month}`) : [])] }),
       all(token, backend, { collection: 'settings', ids: ['settings'] }),
+      // The names of the collections, for their open tasks.
+      withOpen ? all(token, backend, { collection: 'collections' }) : Promise.resolve([]),
     ])
   } catch (error) {
     console.error('nonetask-mcp: read failed', error instanceof Error ? error.message : error)
@@ -330,16 +334,28 @@ export async function readPages(args: unknown, token: string, backend: Backend, 
     sections.push(['## Próximos 12 meses (a lista de cada mês, depois o que tem dia marcado)', ...(lines.length ? lines : ['(nada anotado para os meses à frente)'])])
   }
   if (withOpen) {
-    const where = (row: Row<EntryData>) => (row.data.log === 'daily' ? String(row.data.date ?? '') : String(row.data.month ?? ''))
+    // A collection's tasks have no day or month: they come after the dated ones, by the collection's name.
+    const titles = new Map(collections.map((row) => [row.id, String(row.data.title ?? '').trim()]))
+    const collectionName = (row: Row<EntryData>) => titles.get(String(row.data.collection ?? '')) || 'sem nome'
+    const where = (row: Row<EntryData>) =>
+      row.data.log === 'daily' ? String(row.data.date ?? '') : row.data.log === 'collection' ? collectionName(row) : String(row.data.month ?? '')
+    const label = (row: Row<EntryData>) =>
+      row.data.log === 'collection'
+        ? `coleção ${collectionName(row)}`
+        : row.data.log === 'daily' && isDayKey(where(row))
+          ? dayText(where(row))
+          : isMonthKey(where(row))
+            ? `mês de ${monthLabel(where(row))}`
+            : '?'
     const rows = (open as Row<EntryData>[])
       .filter((row) => row.data.type === 'task' && row.data.status === 'open')
-      .sort((a, b) => where(a).localeCompare(where(b)) || (a.data.order ?? 0) - (b.data.order ?? 0))
-    sections.push([
-      `## Tarefas abertas (${rows.length})`,
-      ...(rows.length
-        ? rows.map((row) => `${row.data.log === 'daily' && isDayKey(where(row)) ? dayText(where(row)) : isMonthKey(where(row)) ? `mês de ${monthLabel(where(row))}` : '?'}: ${bulletLine(row, 0)}`)
-        : ['(nenhuma tarefa aberta)']),
-    ])
+      .sort(
+        (a, b) =>
+          Number(a.data.log === 'collection') - Number(b.data.log === 'collection') ||
+          where(a).localeCompare(where(b)) ||
+          (a.data.order ?? 0) - (b.data.order ?? 0),
+      )
+    sections.push([`## Tarefas abertas (${rows.length})`, ...(rows.length ? rows.map((row) => `${label(row)}: ${bulletLine(row, 0)}`) : ['(nenhuma tarefa aberta)'])])
   }
 
   const legend = `Modificadores: ${legendOf(settings.find((row) => row.id === 'settings')?.data)}.`

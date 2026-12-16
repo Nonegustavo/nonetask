@@ -5,7 +5,7 @@ import { publishableKey, supabaseBackend } from './supabase.ts'
 // Synthetic data only.
 const NOW = new Date('2026-12-14T15:00:00Z') // 12:00 of a Monday in Brasília
 
-function fakeBackend(rows: Row[] = [], reflections: Row[] = [], settings: Row[] = []) {
+function fakeBackend(rows: Row[] = [], reflections: Row[] = [], settings: Row[] = [], collections: Row[] = []) {
   const added: NewRecord[] = []
   const queries: RecordQuery[] = []
   const backend: Backend = {
@@ -14,7 +14,8 @@ function fakeBackend(rows: Row[] = [], reflections: Row[] = [], settings: Row[] 
     },
     async records(_token, query) {
       queries.push(query)
-      const source = query.collection === 'reflections' ? reflections : query.collection === 'settings' ? settings : [...rows, ...added]
+      const source =
+        query.collection === 'reflections' ? reflections : query.collection === 'settings' ? settings : query.collection === 'collections' ? collections : [...rows, ...added]
       const list = source.filter((row) => {
         const d = row.data
         if (query.log && d.log !== query.log) return false
@@ -93,6 +94,19 @@ describe('ler_paginas', () => {
     const { backend } = fakeBackend(PAGE)
     const result = text(await readPages({ mes: false, abertas: true }, 'good', backend, NOW))
     expect(result).toContain('## Tarefas abertas (3)\nmês de dezembro de 2026: • Renovar o seguro (migrada 2×)\n14/12/2026: • Comprar pão\nmês de fevereiro de 2027: • Comprar as malas')
+  })
+
+  it('lists a collection’s open tasks by the collection’s name, after the dated ones', async () => {
+    const rows = [
+      ...PAGE,
+      entry('c1', { log: 'collection', collection: 'livros', text: 'Comprar Duna' }),
+      entry('c2', { log: 'collection', collection: 'sumida', text: 'Sem coleção' }),
+    ]
+    const { backend } = fakeBackend(rows, [], [], [{ id: 'livros', data: { title: 'Leituras', order: 0 } }])
+    const result = text(await readPages({ mes: false, abertas: true }, 'good', backend, NOW))
+    expect(result).toContain('## Tarefas abertas (5)')
+    expect(result).toContain('mês de fevereiro de 2027: • Comprar as malas\ncoleção Leituras: • Comprar Duna\ncoleção sem nome: • Sem coleção')
+    expect(result).not.toContain('?:')
   })
 
   it('shows the signifiers added in Ajustes, their meaning and the link to a NoneNote note', async () => {
