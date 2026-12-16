@@ -42,6 +42,8 @@ export interface Settings extends Synced {
   holidays?: Partial<HolidaySettings>
   /** Done tasks and events left off the pages (true), or shown, crossed (the default). */
   hideDone?: boolean
+  /** The other apps' lines (NoneFit, NoneCash) on the day's page folded into one line (true) or shown. */
+  linkedFolded?: boolean
   /** The app's vibrations: on or off, and how strong for each moment (see lib/vibration). */
   vibration?: VibrationSetting
 }

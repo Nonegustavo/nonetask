@@ -3,7 +3,9 @@ import { useMemo } from 'react'
 import { useGridSnap } from '../../components/gridSnap'
 import { useToast } from '../../components/Toast'
 import { cx } from '../../components/ui'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useSettings } from '../../db/hooks'
+import { updateSettings } from '../../db/settings'
 import { db } from '../../db/schema'
 import type { DayKey } from '../../db/types'
 import { feedback } from '../../lib/haptics'
@@ -21,11 +23,13 @@ const SOURCE_NAME = { workout: 'NoneFit', habit: 'NoneFit', bill: 'NoneCash' } a
 
 /**
  * The day's workouts, habits and bills, written on the page as bullets of their own, each with a small
- * mark of the app it comes from. Checking a habit or a bill here checks it in its app too.
+ * mark of the app it comes from. Checking a habit or a bill here checks it in its app too. A line on top
+ * folds them away (on every day, kept in the settings) or brings them back; folded, it says how many
+ * there are and how many are still open.
  */
 export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
   const all = useLinked(day, today)
-  const { hideDone } = useSettings()
+  const { hideDone, linkedFolded } = useSettings()
   const items = hideDone ? all?.filter((item) => item.state !== 'done') : all
   const toast = useToast()
   if (!items || items.length === 0) return null
@@ -47,12 +51,38 @@ export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
     toast({ message })
   }
 
+  const open = items.filter((item) => item.state === 'open' || item.state === 'late').length
+  const Chevron = linkedFolded ? ChevronRight : ChevronDown
   return (
-    <ul aria-label="Dos outros apps" className="mb-(--g)">
-      {items.map((item) => (
-        <LinkedRow key={item.key} item={item} onToggle={() => void toggle(item)} />
-      ))}
-    </ul>
+    <section aria-label="Dos outros apps" className="mb-(--g)">
+      <button
+        type="button"
+        aria-expanded={!linkedFolded}
+        onClick={() => void updateSettings((now) => ({ linkedFolded: !now.linkedFolded }))}
+        className="g-line flex w-full items-center text-left text-sm text-ink-2 hover:text-ink"
+      >
+        <span className="g-cell">
+          <Chevron size={16} aria-hidden />
+        </span>
+        <span className="bg-paper pr-1.5">
+          <span className="text-app-fit">Fit</span> e <span className="text-app-cash">Cash</span>
+          {linkedFolded && (
+            <span className="text-muted">
+              {' '}
+              · {items.length} {items.length === 1 ? 'item' : 'itens'}
+              {open > 0 && `, ${open} ${open === 1 ? 'aberto' : 'abertos'}`}
+            </span>
+          )}
+        </span>
+      </button>
+      {!linkedFolded && (
+        <ul>
+          {items.map((item) => (
+            <LinkedRow key={item.key} item={item} onToggle={() => void toggle(item)} />
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 
