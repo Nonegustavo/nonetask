@@ -15,6 +15,13 @@ export interface Synced {
   deleted: 0 | 1
   /** 1 while the change hasn't reached the server. */
   dirty: 0 | 1
+  /**
+   * When it was put in the trash (ms): a deleted row with this set shows in the Lixeira and can come
+   * back for 30 days; after that the trash forgets it (it stays deleted for good).
+   */
+  trashedAt?: number
+  /** Deleted along with this collection (its id): it comes back when the collection does. */
+  trashedWith?: string
 }
 
 export type Theme = 'system' | 'light' | 'dark'
@@ -118,7 +125,7 @@ export type EntryLog = 'daily' | 'monthly' | 'future' | 'collection'
  */
 export type EntryStatus = 'open' | 'done' | 'migrated' | 'scheduled' | 'cancelled'
 
-/** A note of the NoneNote app. */
+/** A note of the old NoneNote app. */
 export interface NoteRef {
   id: string
   title: string
@@ -142,10 +149,14 @@ export interface Entry extends Synced {
   inspiration?: boolean
   /** Other signifiers set in Ajustes, by their symbol. */
   marks?: string[]
-  /** The NoneNote note this bullet was sent from: its link opens it (the title is the one it had then). */
+  /** The note of the old NoneNote app this bullet was sent from (kept, no longer shown). */
   note?: NoteRef
   /** "HH:mm", for a reminder or an event's time. */
   time?: string
+  /** What is attached to the bullet: links, days, collections, photos, audio, drawings. */
+  attach?: Attachment[]
+  /** Where a migrated bullet went (set on the old one, shown at its end). */
+  movedTo?: Place
   /** The bullet this one hangs under, on the same page. */
   parentId?: string
   /** Position among its siblings. */
@@ -164,6 +175,54 @@ export interface Entry extends Synced {
   seriesId?: string
 }
 
+/** Where a bullet lives, as the journal's pages say it. */
+export interface Place {
+  log: EntryLog
+  date?: DayKey
+  month?: MonthKey
+  collection?: string
+}
+
+/**
+ * Something attached to a bullet: a web link, a day's page, a collection, or a photo, audio or
+ * drawing of the attachments area (by its id there, so one file serves many bullets).
+ */
+export type Attachment =
+  | { kind: 'link'; url: string; label?: string }
+  | { kind: 'day'; date: DayKey }
+  | { kind: 'collection'; id: string }
+  | { kind: 'media'; id: string }
+
+/** A pen stroke of a drawing: its color ('ink' follows the theme), width and points x0,y0,x1,y1… on the page. */
+export interface Stroke {
+  color: string
+  width: number
+  points: number[]
+}
+
+/** What a drawing keeps: its strokes, on a page of 1000×1000, plain or dotted. */
+export interface Drawing {
+  strokes: Stroke[]
+  background?: 'plain' | 'dots'
+}
+
+/**
+ * A photo, audio or drawing of the attachments area, used by any number of bullets. A photo's or an
+ * audio's bytes live in the server's storage (`path`) and, on this device, in the local `blobs` table;
+ * a drawing is its strokes, here.
+ */
+export interface Media extends Synced {
+  kind: 'photo' | 'audio' | 'drawing'
+  name?: string
+  /** The file's type (image/jpeg, audio/webm…). */
+  mime?: string
+  /** Where the file is in the storage, once it got there. */
+  path?: string
+  drawing?: Drawing
+  /** For audio: its length in seconds. */
+  seconds?: number
+}
+
 /**
  * A collection: a page about one subject (a project, a reading list), kept apart from the days and the
  * months, as the Bullet Journal does. Its bullets are entries with `log: 'collection'`.
@@ -172,6 +231,10 @@ export interface Collection extends Synced {
   title: string
   /** Position in the index. */
   order: number
+  /** Put away: out of the index (in "Arquivadas"), its bullets kept. */
+  archived?: boolean
+  /** The drawing on its cover. */
+  cover?: Drawing
 }
 
 /** What was written in the review of a day or of a month: id is `day:AAAA-MM-DD` or `month:AAAA-MM`. */

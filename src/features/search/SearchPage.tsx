@@ -3,10 +3,14 @@ import { useDeferredValue, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Card, Page, Segmented, TextInput, cx } from '../../components/ui'
 import { db } from '../../db/schema'
+import type { Entry } from '../../db/types'
 import { formatDay } from '../../lib/dates'
 import { monthLabel } from '../../lib/months'
 import { useToday } from '../../lib/useToday'
-import { SummaryItem } from '../journal/DaySummary'
+import { LineText } from '../journal/Bullets'
+import { MarkText } from '../journal/MarkControls'
+import { entryMarks } from '../journal/marks'
+import { Sign, signShape } from '../journal/Sign'
 import { hitLink, search, type SearchFilter, type SearchHit } from './search'
 
 const FILTERS: { value: SearchFilter; label: string }[] = [
@@ -68,8 +72,27 @@ export default function SearchPage() {
 }
 
 function Hit({ hit }: { hit: SearchHit }) {
-  if (hit.kind === 'entry') return <SummaryItem entry={hit.entry} />
+  if (hit.kind === 'entry') return <EntryHit entry={hit.entry} />
   return <span className={cx('line-clamp-2 text-ink')}>{hit.reflection.text}</span>
+}
+
+/** A bullet found, as its page draws it: its signifiers, its sign (the same drawing) and its text. */
+function EntryHit({ entry }: { entry: Entry }) {
+  const closed = entry.status !== 'open'
+  const marks = entryMarks(entry)
+  return (
+    <span className="flex items-start">
+      <span className="flex h-(--g) w-(--g) shrink-0 items-center justify-center font-semibold text-accent-ink">
+        <MarkText marks={marks} />
+      </span>
+      <span className={cx('shrink-0', closed ? 'text-muted' : entry.type === 'note' ? 'text-ink-2' : 'text-accent-ink')}>
+        <Sign shape={signShape(entry.type, entry.status)} />
+      </span>
+      <span className={cx('g-line line-clamp-2 min-w-0 flex-1', closed && 'text-muted')}>
+        <LineText entry={entry} struck={entry.status === 'cancelled'} />
+      </span>
+    </span>
+  )
 }
 
 /** The page a hit is on, in words. */

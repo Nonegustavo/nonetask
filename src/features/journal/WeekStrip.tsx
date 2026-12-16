@@ -114,7 +114,8 @@ function DayCell({
       )}
     >
       {inWeek && !shown && <span aria-hidden className="pointer-events-none absolute inset-0 -z-10 rounded-xl bg-accent/10" style={{ opacity: 'var(--drawer-p)' }} />}
-      <span className={cx('font-display text-xl leading-none font-bold tabular-nums lg:text-[26px]', !shown && day === today && 'text-accent-ink')}>
+      {/* A box two digits wide, the number at its right: 6 and 13 end on the same line, as in a calendar. */}
+      <span className={cx('w-[2ch] text-right font-display text-xl leading-none font-bold tabular-nums lg:text-[26px]', !shown && day === today && 'text-accent-ink')}>
         {Number(day.slice(8))}
       </span>
       <span className="flex flex-col items-center gap-1 lg:items-start">

@@ -18,13 +18,16 @@ export function firstGrapheme(text: string): string {
   return String.fromCodePoint(text.codePointAt(0)!)
 }
 
-/**
- * Whether a symbol can be a signifier: one character, not a letter, digit or space (they'd clash with
- * the text of rapid logging), and not one of the bullets' own signs.
- */
+/** Whether a symbol can be a signifier: any one character (a symbol, a letter, a digit, an emoji), not a space. */
 export function isMarkSymbol(symbol: string): boolean {
-  return symbol.length > 0 && firstGrapheme(symbol) === symbol && !/[\s\p{L}\p{N}]/u.test(symbol) && !RESERVED.has(symbol)
+  return symbol.length > 0 && firstGrapheme(symbol) === symbol && !/\s/u.test(symbol)
 }
+
+/**
+ * Whether typing the symbol at the start of a line puts it in the signifiers' square. Not a letter or a
+ * digit ("A casa" is text), nor one of the bullets' own signs: those signifiers go on from the square.
+ */
+const typedAsMark = (symbol: string): boolean => !/[\p{L}\p{N}]/u.test(symbol) && !RESERVED.has(symbol)
 
 /** The journal's signifiers: * and ! first (with the meaning given to them), then the ones added, once each. */
 export function signifiersOf(settings: Pick<Settings, 'signifiers'>): Signifier[] {
@@ -38,9 +41,9 @@ export function signifiersOf(settings: Pick<Settings, 'signifiers'>): Signifier[
   return list
 }
 
-/** The symbols added in Ajustes (not * nor !), which rapid logging also reads. */
+/** The symbols added in Ajustes (not * nor !) that rapid logging also reads at the start of a line. */
 export const extraSymbols = (signifiers: Signifier[]): string[] =>
-  signifiers.map((s) => s.symbol).filter((symbol) => !BUILT_IN.some((b) => b.symbol === symbol))
+  signifiers.map((s) => s.symbol).filter((symbol) => !BUILT_IN.some((b) => b.symbol === symbol) && typedAsMark(symbol))
 
 /** The signifiers a bullet carries, in the order they're written before it. */
 export function entryMarks(entry: Pick<Entry, 'priority' | 'inspiration' | 'marks'>): string[] {

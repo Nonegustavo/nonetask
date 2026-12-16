@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../db/types'
-import { bulletSign, futureMonths, hideDoneLines, indent, isStale, leadingSigns, migration, nextType, outdent, pageLines, parseQuick, quickText, reviewQueue, stripTypeSign, writerPlace, writerRange } from './logic'
+import { bulletSign, futureMonths, hideDoneLines, indent, isStale, leadingSigns, migratingChildren, migration, nextType, outdent, pageLines, parseQuick, quickText, reviewQueue, stripTypeSign, writerPlace, writerRange } from './logic'
 
 let seq = 0
 const entry = (fields: Partial<Entry> = {}): Entry => ({
@@ -203,7 +203,7 @@ describe('migration', () => {
       migratedFromId: first.id,
       migrationCount: 1,
     })
-    expect(original).toEqual({ status: 'migrated' })
+    expect(original).toEqual({ status: 'migrated', movedTo: { log: 'daily', date: '2026-12-14' } })
   })
 
   it('keeps where the task began over several migrations, and counts them', () => {
@@ -214,7 +214,26 @@ describe('migration', () => {
   })
 
   it('marks a task sent to the future log as scheduled', () => {
-    expect(migration(entry(), { log: 'future', month: '2027-03' }, 0).original).toEqual({ status: 'scheduled' })
+    expect(migration(entry(), { log: 'future', month: '2027-03' }, 0).original).toEqual({ status: 'scheduled', movedTo: { log: 'monthly', month: '2027-03' } })
+  })
+
+  it('marks a task sent to a collection with <, saying which', () => {
+    expect(migration(entry(), { log: 'collection', collection: 'c1' }, 0).original).toEqual({ status: 'scheduled', movedTo: { log: 'collection', collection: 'c1' } })
+  })
+
+  it('takes along the bullets under it that still matter, all the way down, in order', () => {
+    const parent = entry({ id: 'p' })
+    const note = entry({ id: 'n', type: 'note', parentId: 'p', order: 1 })
+    const task = entry({ id: 't', parentId: 'p', order: 0 })
+    const done = entry({ id: 'd', parentId: 'p', order: 2, status: 'done' })
+    const deep = entry({ id: 'g', type: 'note', parentId: 't', order: 0 })
+    const other = entry({ id: 'o' })
+    expect(migratingChildren([parent, note, task, done, deep, other], 'p').map((e) => e.id)).toEqual(['t', 'g', 'n'])
+  })
+
+  it('keeps what is attached on the copy', () => {
+    const attached = entry({ attach: [{ kind: 'link', url: 'https://example.com' }, { kind: 'day', date: '2026-12-20' }] })
+    expect(migration(attached, { log: 'daily', date: '2026-12-15' }, 0).copy.attach).toEqual(attached.attach)
   })
 
   it('keeps the link to the NoneNote note on the copy', () => {

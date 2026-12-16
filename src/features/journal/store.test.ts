@@ -39,6 +39,20 @@ describe('journal store', () => {
     expect(await db.entries.get(a.id)).toMatchObject({ status: 'open', closedAt: undefined })
   })
 
+  it('migrates the bullets under it too: the copies hang under the copy, the old tasks marked, the old note kept', async () => {
+    const db = newDb()
+    const parent = await addEntry(today, { type: 'task', text: 'Viagem' }, undefined, db)
+    const note = await addEntry(today, { type: 'note', text: 'levar casaco' }, parent.id, db)
+    const task = await addEntry(today, { type: 'task', text: 'comprar passagem' }, parent.id, db)
+    const copy = await migrate(parent.id, tomorrow, db)
+    const moved = (await db.entries.toArray()).filter((e) => e.date === tomorrow.date)
+    expect(moved.map((e) => e.text).sort()).toEqual(['Viagem', 'comprar passagem', 'levar casaco'])
+    expect(moved.filter((e) => e.id !== copy!.id).every((e) => e.parentId === copy!.id)).toBe(true)
+    expect(await db.entries.get(task.id)).toMatchObject({ status: 'migrated', movedTo: { log: 'daily', date: tomorrow.date } })
+    expect(await db.entries.get(note.id)).toMatchObject({ status: 'open' })
+    expect(await db.entries.get(parent.id)).toMatchObject({ status: 'migrated', movedTo: { log: 'daily', date: tomorrow.date } })
+  })
+
   it('migrates by copying: the old bullet stays, marked, and the copy goes at the end of the new page', async () => {
     const db = newDb()
     await addEntry(tomorrow, { type: 'task', text: 'já lá' }, undefined, db)

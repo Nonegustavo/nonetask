@@ -40,15 +40,16 @@ export async function mutate<T extends Synced>(
   return updated
 }
 
-/** Soft-deletes a row, so the deletion also reaches the other devices. */
+/** Soft-deletes a row into the trash (Lixeira), so the deletion also reaches the other devices. */
 export async function remove<T extends Synced>(table: Table<T, string>, id: string): Promise<void> {
-  await table.update(id, { deleted: 1, updatedAt: Date.now(), dirty: 1 } as unknown as UpdateSpec<T>)
+  const now = Date.now()
+  await table.update(id, { deleted: 1, trashedAt: now, updatedAt: now, dirty: 1 } as unknown as UpdateSpec<T>)
   notifyLocalChange()
 }
 
-/** Brings back a soft-deleted row: the undo of `remove`. */
+/** Brings back a soft-deleted row: the undo of `remove`, or out of the trash. */
 export async function restore<T extends Synced>(table: Table<T, string>, id: string): Promise<void> {
-  await table.update(id, { deleted: 0, updatedAt: Date.now(), dirty: 1 } as unknown as UpdateSpec<T>)
+  await table.update(id, { deleted: 0, trashedAt: undefined, updatedAt: Date.now(), dirty: 1 } as unknown as UpdateSpec<T>)
   notifyLocalChange()
 }
 

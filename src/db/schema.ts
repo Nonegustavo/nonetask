@@ -1,10 +1,10 @@
 import Dexie, { type Table } from 'dexie'
 import type { LinkedApp, MirrorRow } from '../features/linked/items'
 import type { RemoteRecord } from '../sync/engine'
-import type { Collection, Entry, Reflection, Settings, Synced } from './types'
+import type { Collection, Entry, Media, Reflection, Settings, Synced } from './types'
 
 /** Tables mirrored to the server. Each name doubles as the remote `collection`. */
-export const SYNCED_TABLES = ['settings', 'entries', 'reflections', 'collections'] as const
+export const SYNCED_TABLES = ['settings', 'entries', 'reflections', 'collections', 'media'] as const
 
 export type SyncedTableName = (typeof SYNCED_TABLES)[number]
 
@@ -15,6 +15,13 @@ export const isSyncedTable = (name: string): name is SyncedTableName =>
 export interface MetaRow {
   key: string
   value: unknown
+}
+
+/** A photo's or an audio's bytes on this device; `upload` 1 while they haven't reached the storage. */
+export interface BlobRow {
+  id: string
+  blob: Blob
+  upload: 0 | 1
 }
 
 /**
@@ -51,6 +58,8 @@ export class NoneTaskDB extends Dexie {
   entries!: Table<Entry, string>
   reflections!: Table<Reflection, string>
   collections!: Table<Collection, string>
+  media!: Table<Media, string>
+  blobs!: Table<BlobRow, string>
   meta!: Table<MetaRow, string>
   /** What this device keeps of NoneFit's and NoneCash's rows for the day's page (not synced as this app's own). */
   mirror!: Table<MirrorRow, string>
@@ -76,6 +85,13 @@ export class NoneTaskDB extends Dexie {
       .stores({
         entries: 'id, date, month, log, status, dirty, collection',
         collections: 'id, dirty',
+      })
+      .upgrade((tx) => tx.table('meta').delete(PULL_CURSOR))
+    // The attachments area (synced) and the bytes of its photos and audio on this device (local only).
+    this.version(4)
+      .stores({
+        media: 'id, dirty',
+        blobs: 'id, upload',
       })
       .upgrade((tx) => tx.table('meta').delete(PULL_CURSOR))
     // Runs instead of the upgrades when the database is created from scratch.

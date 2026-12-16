@@ -1,19 +1,23 @@
 import { Repeat } from 'lucide-react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { useGridSnap } from '../../components/gridSnap'
 import { SkeletonLines, cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
-import type { Entry } from '../../db/types'
+import { db } from '../../db/schema'
+import type { Entry, Place } from '../../db/types'
+import { formatDay } from '../../lib/dates'
+import { monthLabel } from '../../lib/months'
 import { feedback } from '../../lib/haptics'
 import { EntrySheet } from './EntrySheet'
 import { LineEditor, type LineMoves } from './LineEditor'
 import { byOrder, hideDoneLines, indent, isStale, pageKey, pageLines, quickText, writerPlace, writerRange, type JournalPage, type Line, type QuickEntry } from './logic'
 import { entryMarks } from './marks'
 import { MarkCell, MarkPicker } from './MarkControls'
-import { NoteLink } from './NoteLink'
+import { SignActions } from './SignActions'
 import { Sign, signShape } from './Sign'
 import { fullIndex, useReorder, type Dragging } from './reorder'
-import { addEntry, addEntryAt, editEntry, indentEntry, nudgeEntry, outdentEntry, reorderEntry, toggleDone } from './store'
+import { addEntry, addEntryAt, editEntry, indentEntry, nudgeEntry, outdentEntry, reorderEntry } from './store'
 
 /** The next empty line of a page, where new bullets are written. */
 export interface Adder {
@@ -35,7 +39,7 @@ interface Writer {
 /**
  * A page's bullets, each under its parent, one row of the grid per line: the signifiers (* !) sit in
  * the square before the bullet's sign, the sign fills a square, each level of indent is a square more,
- * and the text starts on the next dot. Tapping the sign of a task or an event checks it off; tapping the
+ * and the text starts on the next dot. Tapping the sign opens what can be done with the bullet (conclude, cancel, migrate); tapping the
  * text writes on the line right there; holding the line opens its detailed editing (or, dragged, moves
  * it). The square before the sign puts a signifier on it. With `adder`, the page's next empty line comes
  * after them, and it can be moved among them (Tab, Page Up, Page Down) to write a bullet anywhere.
@@ -44,10 +48,12 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
   const [sheet, setSheet] = useState<{ id: string; draft?: QuickEntry }>()
   const [editing, setEditing] = useState<string>()
   const [marking, setMarking] = useState<string>()
+  const [acting, setActing] = useState<string>()
   const key = pageKey(page)
   const [writerState, setWriter] = useState<Writer>({ page: key, depth: 0 })
   const writer: Writer = writerState.page === key ? writerState : { page: key, depth: 0 }
   const { staleAfter, hideDone } = useSettings()
+  const titles = useLiveQuery(async () => new Map((await db.collections.toArray()).map((c) => [c.id, c.title])), [])
   const all = entries ? pageLines(entries) : []
   const lines = hideDone ? hideDoneLines(all) : all
   const { list, dragging, start } = useReorder(
@@ -75,6 +81,7 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
   if (!entries) return <SkeletonLines lines={3} />
   const selected = sheet && entries.find((e) => e.id === sheet.id)
   const toMark = entries.find((e) => e.id === marking)
+  const toAct = entries.find((e) => e.id === acting)
 
   const place = writerPlace(lines, at, writer.depth)
   const range = writerRange(lines, at)
@@ -155,9 +162,11 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
                 entry={entry}
                 depth={depth}
                 stale={isStale(entry, staleAfter)}
+                movedTo={entry.movedTo && placeLabel(entry.movedTo, titles)}
                 onEdit={() => setEditing(entry.id)}
                 onDetails={() => setSheet({ id: entry.id })}
                 onMark={() => setMarking(entry.id)}
+                onSign={() => setActing(entry.id)}
                 onHold={(event) => start(event, entry, depth)}
                 lifted={dragging?.id === entry.id ? dragging : undefined}
               />
@@ -175,6 +184,7 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
       )}
       {selected && <EntrySheet page={page} entry={selected} draft={sheet.draft} onClose={() => setSheet(undefined)} />}
       {toMark && <MarkPicker entry={toMark} onClose={() => setMarking(undefined)} />}
+      {toAct && <SignActions entry={toAct} onClose={() => setActing(undefined)} />}
     </>
   )
 }
@@ -186,24 +196,29 @@ function BulletRow({
   entry,
   depth,
   stale,
+  movedTo,
   onEdit,
   onDetails,
   onMark,
+  onSign,
   onHold,
   lifted,
 }: {
   entry: Entry
   depth: number
   stale: boolean
+  /** Where a migrated bullet went, in words. */
+  movedTo?: string
   onEdit: () => void
   onDetails: () => void
   onMark: () => void
+  onSign: () => void
   onHold: (event: PointerEvent<HTMLLIElement>) => void
   lifted?: Dragging
 }) {
   const closed = entry.status !== 'open'
   const cancelled = entry.status === 'cancelled'
-  // A task or an event checks off by its sign; a note doesn't.
+  // A task or an event can be checked off; a note can't.
   const checkable = entry.type !== 'note' && (entry.status === 'open' || entry.status === 'done')
   const sign = <Sign shape={signShape(entry.type, entry.status)} />
   const { row, content } = useGridSnap<HTMLLIElement, HTMLButtonElement>()
@@ -231,21 +246,21 @@ function BulletRow({
       style={{ ...indentStyle(depth), ...(lifted && { transform: `translateY(${lifted.dy}px)` }) }}
     >
       <MarkCell entry={entry} depth={depth} onClick={onMark} />
-      {checkable ? (
-        <button
-          type="button"
-          aria-label={entry.status === 'done' ? `Reabrir: ${entry.text}` : `Concluir: ${entry.text}`}
-          onClick={() => {
-            feedback('done')
-            void toggleDone(entry.id)
-          }}
-          className={cx('g-cell rounded-md hover:bg-surface-2', entry.status === 'done' ? 'text-muted' : 'text-accent-ink')}
-        >
-          {sign}
-        </button>
-      ) : (
-        <span className={cx('g-cell', closed ? 'text-muted' : 'text-ink-2')}>{sign}</span>
-      )}
+      {/* The sign opens what can be done with the bullet (conclude, cancel, migrate), each with its sign. */}
+      <button
+        type="button"
+        aria-label={`Ações: ${entry.text}`}
+        onClick={() => {
+          feedback('type')
+          onSign()
+        }}
+        className={cx(
+          'g-cell rounded-md hover:bg-surface-2',
+          closed ? 'text-muted' : entry.type === 'note' ? 'text-ink-2' : checkable ? 'text-accent-ink' : 'text-ink-2',
+        )}
+      >
+        {sign}
+      </button>
       <button
         ref={content}
         type="button"
@@ -258,13 +273,22 @@ function BulletRow({
             adiada {entry.migrationCount}×
           </span>
         )}
+        {movedTo && (entry.status === 'migrated' || entry.status === 'scheduled') && (
+          <span className="ml-2 align-middle text-xs whitespace-nowrap text-muted">{entry.status === 'scheduled' ? '<' : '>'} {movedTo}</span>
+        )}
         {(entry.repeat || entry.seriesId) && (
           <Repeat size={13} aria-label="Repete" className="ml-1.5 inline align-[-1px] text-muted" />
         )}
       </button>
-      {entry.note && <NoteLink note={entry.note} />}
     </li>
   )
+}
+
+/** Where a bullet went, in a few words: a day (18/12), a month (janeiro de 2027) or a collection's name. */
+export function placeLabel(place: Place, titles?: Map<string, string>): string {
+  if (place.log === 'daily' && place.date) return formatDay(place.date, 'dd/MM')
+  if (place.log === 'collection') return titles?.get(place.collection ?? '') ?? 'coleção'
+  return place.month ? monthLabel(place.month) : ''
 }
 
 /**

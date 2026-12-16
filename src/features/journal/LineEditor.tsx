@@ -216,7 +216,8 @@ export function LineEditor({
         onClick={cycle}
         aria-label={`Tipo: ${TYPE_NAME[picked]}. Tocar para mudar.`}
         title={`Tipo: ${TYPE_NAME[picked]}`}
-        className="g-cell rounded-md text-accent-ink hover:bg-surface-2 active:bg-surface-2"
+        // The next empty line's sign stays grey until the bullet is written; an open bullet keeps its color.
+        className={cx('g-cell rounded-md hover:bg-surface-2 active:bg-surface-2', editing ? 'text-accent-ink' : 'text-muted')}
       >
         <Sign shape={signShape(picked, 'open')} />
       </button>

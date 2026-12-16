@@ -7,7 +7,7 @@ import { db, SETTINGS_ID } from '../db/schema'
 import { applyDots } from '../lib/dots'
 import { applyTheme } from '../lib/theme'
 import { SyncLine } from '../features/settings/SyncLine'
-import { AppIcon, appName, type FamilyApp } from './AppIcon'
+import { AppSwitcher } from './AppSwitcher'
 import { ToneContext, type Tone } from './tone'
 import { cx } from './ui'
 
@@ -34,13 +34,6 @@ const DESK: Section[] = [
   { to: '/colecoes', label: 'Coleções', icon: Library, tone: 'today' },
   SECTIONS[1],
   { to: '/busca', label: 'Busca', icon: Search, tone: 'today' },
-]
-
-/** The other apps of the family, at the bottom of the computer's menu: each opens its site. */
-const FAMILY: { app: FamilyApp; url: string }[] = [
-  { app: 'note', url: 'https://nonegustavo.github.io/nonenote/' },
-  { app: 'cash', url: 'https://nonegustavo.github.io/nonecash/' },
-  { app: 'fit', url: 'https://nonegustavo.github.io/fitness/' },
 ]
 
 const toneFor = (pathname: string): Tone =>
@@ -120,9 +113,9 @@ export function Layout() {
   return (
     <ToneContext value={tone}>
       <div data-tone={tone} data-screen="" className="min-h-dvh overflow-x-clip bg-plane lg:mx-auto lg:flex lg:max-w-[1680px]">
-        {/* On the computer: a narrow menu at the left, with the app's clipboard, its places and the family's other apps. */}
-        <aside className="hidden border-r border-line lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-[72px] lg:shrink-0 lg:flex-col lg:items-center lg:gap-2 lg:py-5">
-          <AppIcon app="task" size={40} label="NoneTask" />
+        {/* On the computer: a narrow menu at the left, with the app's clipboard (which opens the family's other apps), its places and Ajustes. */}
+        <aside className="hidden border-r border-line lg:sticky lg:top-0 lg:z-[46] lg:flex lg:h-dvh lg:w-[72px] lg:shrink-0 lg:flex-col lg:items-center lg:gap-2 lg:py-5">
+          <AppSwitcher app="task" />
           <nav aria-label="Menu" className="mt-4 flex flex-col items-center gap-2">
             {DESK.map((section) => (
               <DeskLink key={section.to} section={section} badge={section.to === '/revisao' ? waiting : undefined} />
@@ -131,21 +124,6 @@ export function Layout() {
           <div className="flex-1" />
           <DeskLink section={SECTIONS[4]} />
           <SyncLine compact />
-          <ul aria-label="Outros apps" className="mt-2 flex flex-col items-center gap-2.5">
-            {FAMILY.map(({ app, url }) => (
-              <li key={app}>
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noopener"
-                  title={`Abrir o ${appName(app)}`}
-                  className="flex rounded-md transition hover:scale-110 focus-visible:scale-110"
-                >
-                  <AppIcon app={app} size={28} label={`Abrir o ${appName(app)}`} />
-                </a>
-              </li>
-            ))}
-          </ul>
         </aside>
 
         <main className="min-w-0 flex-1">

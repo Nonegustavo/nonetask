@@ -58,7 +58,7 @@ function Signifiers() {
   const problem = !typed
     ? undefined
     : !isMarkSymbol(typed)
-      ? 'Use um só símbolo, sem letra, número nem os sinais dos bullets (• ◦ – × > <).'
+      ? 'Use um só símbolo, letra ou número.'
       : list.some((s) => s.symbol === typed)
         ? 'Esse símbolo já está na lista.'
         : undefined
@@ -75,7 +75,7 @@ function Signifiers() {
       <p className="text-sm font-medium text-ink-2">Sinais</p>
       <p className="mt-1 text-xs text-muted">
         Ficam na coluna antes do bullet. Toque no espaço vazio antes de um bullet para pôr um sinal, ou escreva o símbolo no começo da
-        linha.
+        linha (letras e números só pelo toque).
       </p>
       <ul className="mt-3 space-y-2">
         {list.map((item) => (

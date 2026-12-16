@@ -5,7 +5,7 @@ import { db, type NoneTaskDB } from '../../db/schema'
 import type { DayKey, Entry, EntryStatus, Reflection, Repeat } from '../../db/types'
 import { newId } from '../../lib/ids'
 import { markChange } from './marks'
-import { byOrder, indent, isOn, migration, nextOrder, outdent, placeOf, type JournalPage, type Move, type QuickEntry } from './logic'
+import { byOrder, indent, isOn, migratingChildren, migration, nextOrder, outdent, placeOf, type JournalPage, type Move, type QuickEntry } from './logic'
 import { fallsOn, instanceId, lookOf, repeatCopy, repeats } from './repeat'
 import { holidaySettings, setHolidaySettings } from '../../lib/holidays'
 import { SETTINGS_ID } from '../../db/schema'
@@ -96,8 +96,9 @@ export const setMark = (id: string, symbol: string, on: boolean, database: NoneT
   mutate(database.entries, id, (entry) => ({ ...entry, ...markChange(entry, symbol, on) }))
 
 /**
- * Carries a task to another page: a copy there, and the old bullet marked > (or <). One transaction,
- * so the copy never exists without the mark, nor the other way round.
+ * Carries a task to another page: a copy there, and the old bullet marked > (or <). The bullets under it
+ * that still matter go along, under the copy (their old tasks marked too; a note stays where it was as
+ * well, as written). One transaction, so the copy never exists without the mark, nor the other way round.
  */
 export async function migrate(id: string, to: JournalPage, database: NoneTaskDB = db): Promise<Entry | undefined> {
   const copy = await database.transaction('rw', database.entries, async () => {
@@ -109,6 +110,16 @@ export async function migrate(id: string, to: JournalPage, database: NoneTaskDB 
     const row: Entry = { ...copy, id: newId(), updatedAt: now, deleted: 0, dirty: 1 }
     await database.entries.put(row)
     await database.entries.put({ ...entry, ...original, updatedAt: now, dirty: 1 })
+    // The children: each copied under the copy of its parent, keeping its place among its siblings.
+    const page = await database.entries.filter((e) => e.log === entry.log && e.date === entry.date && e.month === entry.month && e.collection === entry.collection).toArray()
+    const newIds = new Map([[entry.id, row.id]])
+    for (const child of migratingChildren(page, entry.id)) {
+      const moved = migration(child, to, child.order)
+      const childRow: Entry = { ...moved.copy, parentId: newIds.get(child.parentId!), id: newId(), updatedAt: now, deleted: 0, dirty: 1 }
+      newIds.set(child.id, childRow.id)
+      await database.entries.put(childRow)
+      if (child.type === 'task') await database.entries.put({ ...child, ...moved.original, updatedAt: now, dirty: 1 })
+    }
     return row
   })
   if (copy) notifyLocalChange()

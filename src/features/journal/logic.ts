@@ -1,4 +1,4 @@
-import type { DayKey, Entry, EntryLog, EntryStatus, EntryType, MonthKey } from '../../db/types'
+import type { DayKey, Entry, EntryLog, EntryStatus, EntryType, MonthKey, Place } from '../../db/types'
 import { monthOf, shiftMonth } from '../../lib/months'
 import { firstGrapheme } from './marks'
 
@@ -306,7 +306,7 @@ export function outdent(entries: Entry[], id: string): Move[] | undefined {
 /** The bullets a migration writes: the copy on the new page, and what changes on the old one. */
 export interface Migration {
   copy: Omit<Entry, 'id' | 'updatedAt' | 'deleted' | 'dirty'>
-  original: { status: EntryStatus }
+  original: { status: EntryStatus; movedTo: Place }
 }
 
 /**
@@ -323,7 +323,8 @@ export function migration(entry: Entry, to: JournalPage, order: number): Migrati
       ...(entry.inspiration && { inspiration: true }),
       ...(entry.marks?.length && { marks: [...entry.marks] }),
       ...(entry.time && { time: entry.time }),
-      // The link to the NoneNote note goes along with the task.
+      ...(entry.attach?.length && { attach: entry.attach.map((a) => ({ ...a })) }),
+      // The link to the old NoneNote note goes along with the task.
       ...(entry.note && { note: { ...entry.note } }),
       ...placeOf(to),
       status: 'open',
@@ -332,8 +333,22 @@ export function migration(entry: Entry, to: JournalPage, order: number): Migrati
       migratedFromId: entry.id,
       migrationCount: entry.migrationCount + 1,
     },
-    original: { status: to.log === 'future' ? 'scheduled' : 'migrated' },
+    // > to a day or a month; < to a month ahead of the future log, or to a collection.
+    original: { status: to.log === 'future' || to.log === 'collection' ? 'scheduled' : 'migrated', movedTo: placeOf(to) },
   }
+}
+
+/**
+ * What goes along when a bullet migrates: the bullets under it (all the way down) that still matter,
+ * in page order. An open task, a note, an open event; not what was done, dropped or already carried.
+ */
+export function migratingChildren(entries: Entry[], id: string): Entry[] {
+  const under = (parentId: string): Entry[] =>
+    entries
+      .filter((e) => !e.deleted && e.parentId === parentId && e.status === 'open')
+      .sort(byOrder)
+      .flatMap((child) => [child, ...under(child.id)])
+  return under(id)
 }
 
 /** An open task carried along this many times or more is shown as dragging. */

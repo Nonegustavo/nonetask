@@ -9,7 +9,6 @@ import { useToday } from '../../lib/useToday'
 import { Bullets } from './Bullets'
 import { SummaryItem, summaryLines } from './DaySummary'
 import { futureMonths } from './logic'
-import { NoteLink } from './NoteLink'
 
 /**
  * The months ahead, read straight from those months: each month's own list first, then the bullets
@@ -75,7 +74,6 @@ function FutureMonth({
                   <span className="w-(--g) shrink-0 text-center font-display text-sm font-medium tabular-nums text-ink-2">{formatDay(entry.date!, 'dd')}</span>
                   <SummaryItem entry={entry} />
                 </Link>
-                {entry.note && <NoteLink note={entry.note} />}
               </li>
             ))}
           </ul>
