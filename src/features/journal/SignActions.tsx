@@ -11,6 +11,7 @@ import { useToday } from '../../lib/useToday'
 import { indexOrder } from '../collections/store'
 import type { JournalPage } from './logic'
 import { Sign, type SignShape } from './Sign'
+import { moveFromTrash } from '../trash/store'
 import { migrate, setStatus } from './store'
 
 type Step = 'main' | 'month' | 'day' | 'collection'
@@ -19,20 +20,21 @@ type Step = 'main' | 'month' | 'day' | 'collection'
  * What a tap on a bullet's sign offers, each with the sign it leaves: × concluir, riscado cancelar,
  * > amanhã, > um mês, > um dia, < uma coleção. Opened in place of checking it off at once.
  */
-export function SignActions({ entry, onClose }: { entry: Entry; onClose: () => void }) {
+export function SignActions({ entry, fromTrash, onClose }: { entry: Entry; fromTrash?: boolean; onClose: () => void }) {
   const today = useToday()
   const [step, setStep] = useState<Step>('main')
   const [day, setDay] = useState(shiftDay(today, 1))
   const collections = useLiveQuery(async () => indexOrder(await db.collections.toArray()).filter((c) => !c.archived), [])
   const open = entry.status === 'open'
   const closed = entry.status === 'done' || entry.status === 'cancelled'
-  const movable = open && (entry.type === 'task' || entry.type === 'note' || entry.type === 'event')
+  const movable = fromTrash || open
 
   const act = (run: () => Promise<unknown>, kind: 'done' | 'type' = 'type') => () => {
     feedback(kind)
     void run().then(onClose)
   }
-  const go = (to: JournalPage) => act(() => migrate(entry.id, to))
+  // From the trash the bullet itself moves to the page (there's nothing to leave marked behind).
+  const go = (to: JournalPage) => act(() => (fromTrash ? moveFromTrash(entry.id, to) : migrate(entry.id, to)))
 
   const title = step === 'month' ? 'Migrar para o mês' : step === 'day' ? 'Migrar para o dia' : step === 'collection' ? 'Migrar para a coleção' : 'O que fazer'
   return (
@@ -40,9 +42,10 @@ export function SignActions({ entry, onClose }: { entry: Entry; onClose: () => v
       {entry.text && <p className="mb-3 truncate text-sm text-ink-2">{entry.text}</p>}
       {step === 'main' && (
         <ul className="space-y-1.5">
-          {entry.type !== 'note' && open && <Row shape="done" label="Concluir" onClick={act(() => setStatus(entry.id, 'done'), 'done')} />}
-          {entry.type === 'task' && open && <Row shape="cancelled" label="Cancelar" onClick={act(() => setStatus(entry.id, 'cancelled'))} />}
-          {closed && <Row shape={entry.type === 'event' ? 'event' : 'task'} label="Reabrir" onClick={act(() => setStatus(entry.id, 'open'))} />}
+          {fromTrash && <Row shape="migrated" label="Migrar para hoje" onClick={go({ log: 'daily', date: today })} />}
+          {!fromTrash && entry.type !== 'note' && open && <Row shape="done" label="Concluir" onClick={act(() => setStatus(entry.id, 'done'), 'done')} />}
+          {!fromTrash && entry.type === 'task' && open && <Row shape="cancelled" label="Cancelar" onClick={act(() => setStatus(entry.id, 'cancelled'))} />}
+          {!fromTrash && closed && <Row shape={entry.type === 'event' ? 'event' : 'task'} label="Reabrir" onClick={act(() => setStatus(entry.id, 'open'))} />}
           {movable && (
             <>
               <Row shape="migrated" label="Migrar para amanhã" onClick={go({ log: 'daily', date: shiftDay(today, 1) })} />
@@ -51,7 +54,7 @@ export function SignActions({ entry, onClose }: { entry: Entry; onClose: () => v
               <Row shape="scheduled" label="Migrar para uma coleção" more onClick={() => setStep('collection')} />
             </>
           )}
-          {!open && !closed && <p className="text-sm text-ink-2">Já foi migrada.</p>}
+          {!fromTrash && !open && !closed && <p className="text-sm text-ink-2">Já foi migrada.</p>}
         </ul>
       )}
       {step === 'month' && (

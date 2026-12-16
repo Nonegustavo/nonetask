@@ -11,6 +11,7 @@ import { formatDay, relativeDay, shiftDay, type DayKey } from '../../lib/dates'
 import { useToday } from '../../lib/useToday'
 import { LinkedLines } from '../linked/LinkedLines'
 import { Bullets } from './Bullets'
+import { CopyPageButton } from './CopyPageButton'
 import { MonthBlock, OthersBlock } from './DayAside'
 import type { JournalPage } from './logic'
 import { ReflectionCard } from './Reflection'
@@ -70,6 +71,7 @@ export default function TodayPage() {
       wide
       actions={
         <>
+          <CopyPageButton page={{ log: 'daily', date: day }} title={formatDay(day, "EEEE, d 'de' MMMM 'de' yyyy")} reflectionId={`day:${day}`} />
           <IconButton label="Procurar" onClick={() => navigate('/busca')}>
             <Search size={19} />
           </IconButton>

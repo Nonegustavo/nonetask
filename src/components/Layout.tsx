@@ -7,6 +7,7 @@ import { db, SETTINGS_ID } from '../db/schema'
 import { applyDots } from '../lib/dots'
 import { applyTheme } from '../lib/theme'
 import { SyncLine } from '../features/settings/SyncLine'
+import { purgeTrash } from '../features/trash/store'
 import { AppSwitcher } from './AppSwitcher'
 import { ToneContext, type Tone } from './tone'
 import { cx } from './ui'
@@ -102,6 +103,10 @@ export function useTheme() {
 
 export function Layout() {
   useTheme()
+  // What has been in the trash for 30 days goes for good, once each time the app opens.
+  useEffect(() => {
+    void purgeTrash()
+  }, [])
   const { pathname } = useLocation()
   const tone = toneFor(pathname)
   const waiting = useReviewCount()

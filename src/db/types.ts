@@ -221,6 +221,8 @@ export interface Media extends Synced {
   drawing?: Drawing
   /** For audio: its length in seconds. */
   seconds?: number
+  /** Deleted for good: its file is to leave the storage (then `path` goes too). */
+  gone?: true
 }
 
 /**

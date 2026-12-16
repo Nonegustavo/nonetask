@@ -1,11 +1,34 @@
 import { notifyLocalChange } from '../../db/events'
 import { db, type NoneTaskDB } from '../../db/schema'
-import type { Collection, Entry } from '../../db/types'
+import { saveOrder } from '../../db/repo'
+import type { Collection, Drawing, Entry } from '../../db/types'
 import { newId } from '../../lib/ids'
 
-/** The collections in the order of the index (deleted ones left out). */
-export const indexOrder = (rows: Collection[]): Collection[] =>
-  rows.filter((row) => !row.deleted).sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, 'pt-BR'))
+/** The collections in the order of the index (deleted ones left out; archived ones too, unless asked). */
+export const indexOrder = (rows: Collection[], archived = true): Collection[] =>
+  rows.filter((row) => !row.deleted && (archived || !row.archived)).sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, 'pt-BR'))
+
+/** Puts a collection away (out of the index, into "Arquivadas"), or back. */
+export async function archiveCollection(id: string, archived: boolean, database: NoneTaskDB = db): Promise<void> {
+  await database.collections.update(id, { archived: archived || undefined, updatedAt: Date.now(), dirty: 1 })
+  notifyLocalChange()
+}
+
+/** Moves a collection to `index` among the others of the index (by the order shown). */
+export async function moveCollection(id: string, index: number, database: NoneTaskDB = db): Promise<void> {
+  const rows = indexOrder(await database.collections.toArray())
+  const from = rows.findIndex((row) => row.id === id)
+  if (from < 0) return
+  const [row] = rows.splice(from, 1)
+  rows.splice(Math.max(0, Math.min(index, rows.length)), 0, row)
+  await saveOrder(database.collections, rows)
+}
+
+/** Draws the cover of a collection (undefined takes it off). */
+export async function setCover(id: string, cover: Drawing | undefined, database: NoneTaskDB = db): Promise<void> {
+  await database.collections.update(id, { cover, updatedAt: Date.now(), dirty: 1 })
+  notifyLocalChange()
+}
 
 /** Starts a collection at the end of the index. */
 export async function createCollection(title: string, database: NoneTaskDB = db): Promise<Collection> {
@@ -41,8 +64,9 @@ export async function deleteCollection(id: string, database: NoneTaskDB = db): P
     if (!collection || collection.deleted) return undefined
     const entries = (await database.entries.where('collection').equals(id).toArray()).filter((e) => !e.deleted)
     const now = Date.now()
-    await database.collections.put({ ...collection, deleted: 1, updatedAt: now, dirty: 1 })
-    await database.entries.bulkPut(entries.map((e) => ({ ...e, deleted: 1 as const, updatedAt: now, dirty: 1 as const })))
+    // To the trash: the collection shows there, and its bullets come back with it.
+    await database.collections.put({ ...collection, deleted: 1, trashedAt: now, updatedAt: now, dirty: 1 })
+    await database.entries.bulkPut(entries.map((e) => ({ ...e, deleted: 1 as const, trashedWith: id, updatedAt: now, dirty: 1 as const })))
     notifyLocalChange()
     return { collection, entries }
   })
@@ -52,8 +76,8 @@ export async function deleteCollection(id: string, database: NoneTaskDB = db): P
 export async function restoreCollection(removed: Removed, database: NoneTaskDB = db): Promise<void> {
   const now = Date.now()
   await database.transaction('rw', database.collections, database.entries, async () => {
-    await database.collections.put({ ...removed.collection, deleted: 0, updatedAt: now, dirty: 1 })
-    await database.entries.bulkPut(removed.entries.map((e) => ({ ...e, deleted: 0 as const, updatedAt: now, dirty: 1 as const })))
+    await database.collections.put({ ...removed.collection, deleted: 0, trashedAt: undefined, updatedAt: now, dirty: 1 })
+    await database.entries.bulkPut(removed.entries.map((e) => ({ ...e, deleted: 0 as const, trashedWith: undefined, updatedAt: now, dirty: 1 as const })))
   })
   notifyLocalChange()
 }

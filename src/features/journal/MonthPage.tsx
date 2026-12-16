@@ -10,6 +10,7 @@ import { formatDay, shiftDay, weekStart } from '../../lib/dates'
 import { dayOfMonth, daysInMonth, monthLabel, monthOf, shiftMonth } from '../../lib/months'
 import { useToday } from '../../lib/useToday'
 import { Bullets } from './Bullets'
+import { CopyPageButton } from './CopyPageButton'
 import { FitRow, SummaryItem, summaryLines } from './DaySummary'
 import type { JournalPage } from './logic'
 import { ReflectionCard } from './Reflection'
@@ -49,6 +50,7 @@ export default function MonthPage() {
       tone="month"
       actions={
         <>
+          <CopyPageButton page={{ log: 'monthly', month }} title={monthLabel(month)} reflectionId={`month:${month}`} />
           <IconButton label="Mês anterior" onClick={() => turn(shiftMonth(month, -1))}>
             <ChevronLeft size={20} />
           </IconButton>
