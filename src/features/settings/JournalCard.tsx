@@ -28,9 +28,9 @@ export function JournalCard() {
             <option value="hide">Ocultar</option>
           </Select>
         </Field>
-        <Field label="Modo zen" hint="O modo zen mostra só as tarefas do dia. Abre pela folha no alto da página do dia; para sair, toque duas vezes no vazio (ou Esc no computador).">
+        <Field label="Modo zen" hint="O modo zen mostra só a página do dia, sem o resto do app. Abre pela folha no alto da página do dia; para sair, toque no X, duas vezes fora da página ou Esc no computador.">
           <Select value={zenLinked ? 'linked' : 'tasks'} onChange={(event) => void updateSettings(() => ({ zenLinked: event.target.value === 'linked' }))}>
-            <option value="tasks">Só as tarefas do NoneTask</option>
+            <option value="tasks">Só os bullets do NoneTask</option>
             <option value="linked">Também os itens do Fit e do Cash</option>
           </Select>
         </Field>
