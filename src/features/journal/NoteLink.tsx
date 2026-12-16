@@ -57,17 +57,21 @@ export function NoteLink({ note, className }: { note: NoteRef; className?: strin
 }
 
 /** The button on a day's page that opens that day's note in NoneNote. */
-export function DailyNoteButton({ day }: { day: DayKey }) {
+export function DailyNoteButton({ day, className }: { day: DayKey; className?: string }) {
   return (
     <button
       type="button"
       onClick={() => openDailyNote(day)}
       aria-label="Abrir a nota do dia no NoneNote"
       title="Nota do dia"
-      className="g-line flex shrink-0 items-center gap-1 rounded-md px-1.5 text-sm text-muted hover:bg-surface-2 hover:text-accent-ink"
+      className={cx(
+        'flex h-(--g) shrink-0 items-center gap-1.5 rounded-md bg-paper px-1.5 text-sm text-ink-2 hover:bg-surface-2 hover:text-accent-ink',
+        className,
+      )}
     >
       <NotebookText size={16} aria-hidden />
-      Nota do dia
+      {/* On a narrow phone the day's name needs the room: the icon alone, its name for screen readers. */}
+      <span className="hidden sm:inline">Nota do dia</span>
     </button>
   )
 }

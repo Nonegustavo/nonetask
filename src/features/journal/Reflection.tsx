@@ -85,7 +85,7 @@ export function ReflectionCard({
     const lines = Math.max(2, value.split('\n').length + 1)
     return (
       <section>
-        <h2 className="g-line text-sm font-semibold text-ink-2">{title}</h2>
+        <h2 className="g-line font-display text-sm font-semibold tracking-[0.08em] text-ink-2 uppercase">{title}</h2>
         {prompt}
         <textarea
           value={value}
@@ -109,7 +109,7 @@ export function ReflectionCard({
         rows={3}
         placeholder="Como foi? O que ficou, o que aprendeu."
         aria-label={title}
-        className="w-full resize-y rounded-xl border border-line bg-surface px-3 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-accent-ink focus:ring-2 focus:ring-accent/30"
+        className="w-full resize-y rounded-[10px] border border-line bg-plane px-3 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-accent-ink focus:ring-2 focus:ring-accent/30"
       />
     </Card>
   )

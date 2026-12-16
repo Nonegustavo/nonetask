@@ -7,8 +7,8 @@ const config: CapacitorConfig = {
   appName: 'NoneTask',
   webDir: 'dist',
   plugins: {
-    // Task reminders: the app's line in the status bar, in its violet.
-    LocalNotifications: { smallIcon: 'ic_stat_nonetask', iconColor: '#6d28d9' },
+    // Task reminders: the app's clipboard in the status bar, in its orange.
+    LocalNotifications: { smallIcon: 'ic_stat_nonetask', iconColor: '#e3a452' },
   },
 }
 

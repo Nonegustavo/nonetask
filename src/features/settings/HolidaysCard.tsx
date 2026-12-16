@@ -132,7 +132,7 @@ function OwnHolidays({ settings }: { settings: HolidaySettings }) {
             value={date}
             onChange={(event) => setDate(event.target.value)}
             aria-label="Dia do feriado"
-            className="h-11 rounded-xl border border-line bg-surface px-2 text-base text-ink outline-none focus:border-accent-ink focus:ring-2 focus:ring-accent/30"
+            className="h-11 rounded-[10px] border border-line bg-plane px-2 text-base text-ink outline-none focus:border-accent-ink focus:ring-2 focus:ring-accent/30"
           />
         </Field>
         <div className="min-w-32 flex-1">

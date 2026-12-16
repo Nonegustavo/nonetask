@@ -1,26 +1,37 @@
-import { Eye, EyeOff, NotebookPen, Search } from 'lucide-react'
+import { getWeek } from 'date-fns'
+import { Eye, EyeOff, Search } from 'lucide-react'
 import { useCallback, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { DayPager } from '../../components/DayPager'
-import { IconButton, Page } from '../../components/ui'
+import { Button, IconButton, Page } from '../../components/ui'
 import { usePage, useSettings } from '../../db/hooks'
 import { updateSettings } from '../../db/settings'
 import { holidayOn, holidaySettings } from '../../lib/holidays'
-import { formatDay, relativeDay, type DayKey } from '../../lib/dates'
+import { formatDay, parseDay, relativeDay, WEEK_STARTS_ON, type DayKey } from '../../lib/dates'
 import { useToday } from '../../lib/useToday'
 import { LinkedLines } from '../linked/LinkedLines'
 import { Bullets } from './Bullets'
-import { DailyNoteButton } from './NoteLink'
+import { MonthBlock, OthersBlock } from './DayAside'
+import { DailyNoteButton, openDailyNote } from './NoteLink'
 import type { JournalPage } from './logic'
 import { QuickAdd } from './QuickAdd'
 import { ReflectionCard } from './Reflection'
 import { ensureRepeats } from './store'
+import { WeekStrip } from './WeekStrip'
+
+/** The writing line of a day's page, for "Novo registro" to bring the cursor to it. */
+function focusWritingLine(day: DayKey) {
+  const field = document.querySelector<HTMLInputElement>(`[data-day="${day}"] input[aria-label="Nova anotação"]`)
+  field?.focus()
+  field?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+}
 
 /**
  * The day's page, as a sheet of the dot-grid notebook: the date at the top, what the other apps bring
  * for the day (workouts, habits, bills), the bullets written, the next empty line to write on, and the
- * day's reflection at the bottom. Swiping sideways turns the page to the day before or after; the Hoje
- * tab brings back today.
+ * day's reflection at the bottom. Above it, the week, a dot per bullet; on the computer, the month and
+ * what the other apps bring sit beside it. Swiping sideways turns the page to the day before or after;
+ * the Hoje tab brings back today.
  */
 export default function TodayPage() {
   const today = useToday()
@@ -53,8 +64,9 @@ export default function TodayPage() {
   return (
     <Page
       title={day === today ? 'Hoje' : relativeDay(day, today)}
-      icon={NotebookPen}
+      subtitle={`Semana ${getWeek(parseDay(day), { weekStartsOn: WEEK_STARTS_ON })}`}
       tone="today"
+      wide
       actions={
         <>
           <IconButton label="Procurar" onClick={() => navigate('/busca')}>
@@ -68,12 +80,31 @@ export default function TodayPage() {
           >
             {hideDone ? <EyeOff size={19} /> : <Eye size={19} />}
           </IconButton>
+          {/* On the computer, as in the family's screens: the day's note and a new bullet, as buttons. */}
+          <Button className="hidden lg:inline-flex" onClick={() => openDailyNote(day)}>
+            Nota do dia
+          </Button>
+          <Button variant="primary" className="hidden lg:inline-flex" onClick={() => focusWritingLine(day)}>
+            Novo registro
+          </Button>
         </>
       }
     >
-      <DayPager date={day} onChange={turn}>
-        {drawDay}
-      </DayPager>
+      <WeekStrip day={day} today={today} onPick={turn} />
+      <div className="lg:flex">
+        <div className="min-w-0 lg:flex-1">
+          <DayPager date={day} onChange={turn}>
+            {drawDay}
+          </DayPager>
+        </div>
+        {/* Above the pager (a page turning slides under it, not over it), and down the whole row. */}
+        <aside aria-label="Ao lado do dia" className="relative z-10 hidden w-[360px] shrink-0 bg-plane pl-5 lg:block">
+          <div className="sticky top-8 flex flex-col gap-4">
+            <MonthBlock day={day} today={today} onPick={turn} />
+            <OthersBlock day={day} today={today} />
+          </div>
+        </aside>
+      </div>
     </Page>
   )
 }
@@ -91,19 +122,23 @@ function DayPaper({ day, today, autoFocus }: { day: DayKey; today: DayKey; autoF
     if (day >= today) void ensureRepeats(day)
   }, [day, today])
   return (
-    <article className="paper min-h-[calc(var(--g)*22)]" aria-label={formatDay(day)}>
-      <header className="mb-(--g)">
-        <div className="flex items-start justify-between gap-2">
-          <p className="g-line truncate text-sm font-medium text-muted tabular-nums">
-            {formatDay(day, 'dd/MM/yyyy')}
-            {holiday && <span className="text-[var(--tone-review)]"> · feriado: {holiday.name}</span>}
+    <article className="paper min-h-[calc(var(--g)*22)]" aria-label={formatDay(day)} data-day={day}>
+      {/* Two rows of the grid: the day's number, big, in the orange, and the weekday and the month beside it. */}
+      <header className="mb-(--g) flex h-[calc(var(--g)*2)] items-center gap-2.5">
+        <span className="-ml-1 bg-paper px-1 font-display text-[46px] leading-none font-bold text-accent-ink tabular-nums">
+          {Number(day.slice(8))}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="flex w-fit max-w-full items-baseline gap-2 bg-paper pr-1.5 pl-1 font-display text-xl leading-tight font-semibold">
+            <span className="truncate first-letter:uppercase">{formatDay(day, 'EEEE')}</span>
+            {day === today && <span className="shrink-0 font-sans text-xs font-semibold tracking-[0.06em] text-accent-ink uppercase">hoje</span>}
+          </h2>
+          <p className="w-fit max-w-full truncate bg-paper pr-1.5 pl-1 text-[13px] text-ink-2">
+            {formatDay(day, "MMMM 'de' yyyy")}
+            {holiday && <span className="text-app-note"> · feriado: {holiday.name}</span>}
           </p>
-          <DailyNoteButton day={day} />
         </div>
-        <h2 className="g-line text-xl font-semibold tracking-tight first-letter:uppercase">
-          {formatDay(day, "EEEE, d 'de' MMMM")}
-          {day === today && <span className="ml-2 text-sm font-medium text-accent-ink">hoje</span>}
-        </h2>
+        <DailyNoteButton day={day} className="lg:hidden" />
       </header>
       <LinkedLines day={day} today={today} />
       <Bullets page={page} entries={entries} empty="" />

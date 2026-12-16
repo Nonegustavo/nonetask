@@ -9,6 +9,10 @@ import { startReminders } from './features/reminders/native'
 import { startWidgetSync } from './features/widget/sync'
 import { startGridLines } from './components/gridLines'
 import { startSync } from './sync/controller'
+// As fontes da identidade (Folhas 2), servidas pelo próprio app: funcionam sem internet e no Android.
+import '@fontsource-variable/inter/wght.css'
+import '@fontsource-variable/inter/wght-italic.css'
+import '@fontsource-variable/space-grotesk/wght.css'
 import './index.css'
 
 async function boot() {

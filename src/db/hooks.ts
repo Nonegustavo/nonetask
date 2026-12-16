@@ -64,3 +64,19 @@ export const useReviewCount = (): number => useReview()?.length ?? 0
 export function useReflection(id: string): Reflection | undefined {
   return useLiveQuery(() => db.reflections.get(id), [id])
 }
+
+/** How many bullets each day's page has, from `from` to `to` (day keys); undefined while loading. */
+export function useDayCounts(from: string, to: string): Map<string, number> | undefined {
+  return useLiveQuery(
+    async () => {
+      const rows = await db.entries.where('date').between(from, to, true, true).toArray()
+      const counts = new Map<string, number>()
+      for (const entry of rows) {
+        if (entry.deleted || !entry.date || !isOn(entry, { log: 'daily', date: entry.date })) continue
+        counts.set(entry.date, (counts.get(entry.date) ?? 0) + 1)
+      }
+      return counts
+    },
+    [from, to],
+  )
+}

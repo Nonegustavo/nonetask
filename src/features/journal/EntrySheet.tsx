@@ -86,7 +86,7 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
                 value={time}
                 onChange={(event) => setTime(event.target.value)}
                 aria-label="Hora"
-                className="h-11 w-28 rounded-xl border border-line bg-surface px-2 text-base tabular-nums text-ink outline-none focus:border-accent-ink focus:ring-2 focus:ring-accent/30"
+                className="h-11 w-28 rounded-[10px] border border-line bg-plane px-2 font-display text-base tabular-nums text-ink outline-none focus:border-accent-ink focus:ring-2 focus:ring-accent/30"
               />
             </Field>
           )}
@@ -109,7 +109,7 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
                   onClick={() => setMarks((now) => (active ? now.filter((m) => m !== symbol) : [...now, symbol]))}
                   className={cx(
                     'flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition',
-                    active ? 'border-accent-ink bg-surface-2 text-ink' : 'border-line text-ink-2 hover:bg-surface-2',
+                    active ? 'border-accent-ink bg-accent/15 text-ink' : 'border-line text-ink-2 hover:bg-surface-2',
                   )}
                 >
                   <span className="font-semibold text-accent-ink">{symbol}</span>

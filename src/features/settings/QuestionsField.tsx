@@ -55,7 +55,7 @@ function QuestionList({ label, stored, defaults, field }: { label: string; store
           const same = lines.join('\n') === defaults.join('\n')
           void saveQuestions((now) => ({ ...now, [field]: same ? undefined : lines }))
         }}
-        className="w-full resize-y rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-accent-ink focus:ring-2 focus:ring-accent/30"
+        className="w-full resize-y rounded-[10px] border border-line bg-plane px-3 py-2 text-sm text-ink outline-none focus:border-accent-ink focus:ring-2 focus:ring-accent/30"
       />
     </label>
   )

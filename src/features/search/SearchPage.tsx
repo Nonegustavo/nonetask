@@ -1,5 +1,4 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Card, Page, Segmented, TextInput, cx } from '../../components/ui'
@@ -32,7 +31,7 @@ export default function SearchPage() {
   }
 
   return (
-    <Page title="Busca" icon={Search} back={{ to: '/', label: 'Hoje' }}>
+    <Page title="Busca" back={{ to: '/', label: 'Hoje' }}>
       <div className="space-y-3">
         <TextInput
           type="search"

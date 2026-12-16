@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { SwipePager } from '../../components/SwipePager'
@@ -47,7 +47,6 @@ export default function MonthPage() {
   return (
     <Page
       title="Mês"
-      icon={CalendarDays}
       tone="month"
       actions={
         <>
@@ -89,18 +88,18 @@ function MonthPaper({ month, today }: { month: MonthKey; today: DayKey }) {
   return (
     <article className="paper min-h-[calc(var(--g)*22)]" aria-label={monthLabel(month)}>
       <header className="mb-(--g)">
-        <p className="g-line text-sm font-medium text-muted tabular-nums">
+        <p className="g-line font-display text-sm font-medium text-ink-2 tabular-nums">
           {m}/{y}
         </p>
-        <h2 className="g-line text-xl font-semibold tracking-tight first-letter:uppercase">
+        <h2 className="g-line font-display text-xl font-semibold first-letter:uppercase">
           {monthLabel(month)}
-          {month === monthOf(today) && <span className="ml-2 text-sm font-medium text-accent-ink">este mês</span>}
+          {month === monthOf(today) && <span className="ml-2 font-sans text-xs font-semibold tracking-[0.06em] text-accent-ink uppercase">este mês</span>}
         </h2>
       </header>
 
       <section aria-label="Calendário" className="mb-(--g)">
         <div className="flex h-[calc(var(--g)*2)] items-center justify-between">
-          <h3 className="font-semibold">Calendário</h3>
+          <h3 className="font-display font-semibold">Calendário</h3>
           <Segmented<CalendarView>
             label="Ver o calendário"
             value={calendarView}
@@ -121,7 +120,7 @@ function MonthPaper({ month, today }: { month: MonthKey; today: DayKey }) {
       </section>
 
       <section aria-label="Tarefas do mês">
-        <h3 className="g-line font-semibold">Tarefas do mês</h3>
+        <h3 className="g-line font-display font-semibold">Tarefas do mês</h3>
         <Bullets page={page} entries={tasks} empty="" />
         <QuickAdd key={month} page={page} placeholder="Tarefa do mês…" />
       </section>
@@ -164,7 +163,7 @@ function ListCalendar({ month, today, entries }: { month: MonthKey; today: DayKe
             >
               <span
                 className={cx(
-                  'w-[calc(var(--g)*2)] shrink-0 tabular-nums',
+                  'w-[calc(var(--g)*2)] shrink-0 font-display tabular-nums',
                   day === today ? 'font-semibold text-accent-ink' : isWeekend(day) ? 'text-muted' : 'text-ink-2',
                 )}
               >
@@ -218,8 +217,8 @@ function WeeksCalendar({ month, today, entries }: { month: MonthKey; today: DayK
               >
                 <span
                   className={cx(
-                    'mt-0.5 self-start rounded-full px-1 leading-5 tabular-nums',
-                    day === today ? 'bg-accent font-semibold text-white' : 'font-medium text-ink-2',
+                    'mt-0.5 self-start rounded-full px-1 font-display leading-5 tabular-nums',
+                    day === today ? 'bg-accent font-bold text-on-accent' : 'font-medium text-ink-2',
                   )}
                 >
                   {Number(day.slice(8))}

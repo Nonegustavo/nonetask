@@ -1,4 +1,3 @@
-import { Settings } from 'lucide-react'
 import { Page } from '../../components/ui'
 import { AppUpdateCard } from '../../ota/AppUpdateCard'
 import { HolidaysCard } from './HolidaysCard'
@@ -8,7 +7,7 @@ import { SyncCard } from './SyncCard'
 
 export default function SettingsPage() {
   return (
-    <Page title="Ajustes" icon={Settings} tone="settings">
+    <Page title="Ajustes" tone="settings">
       <SyncCard />
       <JournalCard />
       <RemindersCard />

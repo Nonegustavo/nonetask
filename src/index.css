@@ -1,107 +1,54 @@
 @import "tailwindcss";
 
-/* Semantic color tokens. Chart chrome and series colors follow the validated
-   reference palette; the brand accent (teal) is only used for UI controls. */
+/* Folhas 2, a identidade da família None: tema escuro grafite, blocos de cantos arredondados, texto em
+   Inter e títulos, números e datas em Space Grotesk. Cada app tem uma cor de destaque; a do NoneTask é o
+   laranja. Os mesmos valores nos quatro apps; só o destaque muda. */
 :root {
-  color-scheme: light;
-  --plane: #f9f9f7;
-  --surface: #fcfcfb;
-  --surface-2: #f0efec;
-  --pill: #fcfcfb;
-  --ink: #0b0b0b;
-  --ink-2: #52514e;
-  --muted: #898781;
-  --line: #e1e0d9;
-  --baseline: #c3c2b7;
-  --accent: #6d28d9;
-  --accent-ink: #6d28d9;
-  --series-1: #2a78d6;
-  --series-1-track: #cde2fb;
-  --series-2: #eb6834;
-  --good: #006300;
-  --critical: #d03b3b;
+  color-scheme: dark;
+  /* Em volta do app, no computador. */
+  --outside: #0f1013;
+  --plane: #15161a;
+  --surface: #1c1e23;
+  --surface-2: #24272d;
+  --pill: #33363e;
+  --ink: #eceae4;
+  --ink-2: #a3a29c;
+  --muted: #8a8983;
+  --line: #2b2e35;
+  --baseline: #3b3e46;
+  --accent: #e3a452;
+  --accent-ink: #e3a452;
+  /* Texto e ícones sobre o destaque (botão principal, dia escolhido). */
+  --on-accent: #15161a;
+  --series-1: #e3a452;
+  --series-1-track: color-mix(in oklab, #e3a452 20%, #24272d);
+  --series-2: #4db6ae;
+  --good: #4db6ae;
+  --critical: #f2766b;
 
-  /* One color per section of the app, for its icons, tiles and meters (never for text on its own). */
-  --tone-today: #6d28d9;
-  --tone-review: #c2410c;
-  --tone-month: #0f766e;
-  --tone-future: #2563eb;
-  --tone-settings: #57534e;
+  /* As cores dos apps da família, para o que vem de cada um (o sinal de um treino, de uma conta). */
+  --app-note: #72a7f2;
+  --app-task: #e3a452;
+  --app-cash: #e9d24c;
+  --app-fit: #4db6ae;
 
-  /* The dots of the journal's page. */
-  --dot: #d6d4cc;
+  /* Uma cor só no app inteiro: as seções (Hoje, Revisão, Mês, Futuro) usam o laranja do NoneTask, e os
+     ajustes, o cinza do texto secundário. */
+  --tone-today: #e3a452;
+  --tone-review: #e3a452;
+  --tone-month: #e3a452;
+  --tone-future: #e3a452;
+  --tone-settings: #a3a29c;
+
+  /* Os pontos da página. */
+  --dot: #3b3e46;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --plane: #0d0d0d;
-    --surface: #1a1a19;
-    --surface-2: #2c2c2a;
-    --pill: #4a4a46;
-    --ink: #f0efec;
-    --ink-2: #c3c2b7;
-    --muted: #898781;
-    --line: #2c2c2a;
-    --baseline: #383835;
-    --accent: #6d28d9;
-    --accent-ink: #a78bfa;
-    --series-1: #3987e5;
-    --series-1-track: #0d366b;
-    --series-2: #d95926;
-    --good: #0ca30c;
-    --critical: #d03b3b;
-
-    --tone-today: #a78bfa;
-    --tone-review: #fb923c;
-    --tone-month: #2dd4bf;
-    --tone-future: #60a5fa;
-    --tone-settings: #a8a29e;
-
-    --dot: #2f2f2c;
-  }
-}
-
-/* Inside a section, and inside a card or sheet of one, the controls take the section's color:
-   primary buttons, switches, selected tabs, links, focus rings. `--accent` carries white text and
-   `--accent-ink` is text on the surface, so both are darker steps of the tone in light mode. */
-[data-tone='today'] {
-  --accent: #6d28d9;
-  --accent-ink: #6d28d9;
-}
-[data-tone='review'] {
-  --accent: #c2410c;
-  --accent-ink: #c2410c;
-}
-[data-tone='month'] {
-  --accent: #0f766e;
-  --accent-ink: #0f766e;
-}
-[data-tone='future'] {
-  --accent: #1d4ed8;
-  --accent-ink: #1d4ed8;
-}
-[data-tone='settings'] {
-  --accent: #57534e;
-  --accent-ink: #57534e;
-}
-
-@media (prefers-color-scheme: dark) {
-  [data-tone='today'] {
-    --accent-ink: #a78bfa;
-  }
-  [data-tone='review'] {
-    --accent-ink: #fb923c;
-  }
-  [data-tone='month'] {
-    --accent-ink: #2dd4bf;
-  }
-  [data-tone='future'] {
-    --accent-ink: #60a5fa;
-  }
-  [data-tone='settings'] {
-    --accent-ink: #a8a29e;
-  }
+/* Dentro de uma seção, e dos cartões e folhas dela, os controles seguem o destaque (botões principais,
+   chaves, abas, links, foco): o laranja em todas, para o app ter uma cor só. */
+[data-tone] {
+  --accent: #e3a452;
+  --accent-ink: #e3a452;
 }
 
 @theme inline {
@@ -121,6 +68,16 @@
   --color-series-2: var(--series-2);
   --color-good: var(--good);
   --color-critical: var(--critical);
+  --color-on-accent: var(--on-accent);
+  --color-paper: var(--paper);
+  --color-outside: var(--outside);
+  --color-app-note: var(--app-note);
+  --color-app-task: var(--app-task);
+  --color-app-cash: var(--app-cash);
+  --color-app-fit: var(--app-fit);
+
+  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Space Grotesk Variable', 'Space Grotesk', 'Inter Variable', system-ui, sans-serif;
 
   --animate-enter: enter 220ms ease-out backwards;
   --animate-fade: fade 180ms ease-out backwards;
@@ -232,14 +189,20 @@
   }
 }
 
-html,
-body {
+/* The page's own grey on the phone; on the computer, the app is a column on the darker grey around it
+   (Layout gives the column its own background). */
+html {
   background: var(--plane);
-  color: var(--ink);
+}
+@media (width >= 64rem) {
+  html {
+    background: var(--outside);
+  }
 }
 
 body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -249,30 +212,18 @@ body {
    more, and the text starts on the next dot. */
 :root {
   --g: 28px;
-  --paper: #fdfcf8;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #1a1a19;
-  }
+  --paper: var(--surface);
 }
 
 .paper {
   position: relative;
   padding: var(--g);
-  border-radius: 6px;
+  border-radius: 12px;
   background-color: var(--paper);
-  background-image: radial-gradient(circle, var(--dot) 1.2px, transparent 1.4px);
+  background-image: radial-gradient(circle, var(--dot) 1.3px, transparent 1.9px);
   background-size: var(--g) var(--g);
   /* The gradient draws its dot in the middle of each square: half a square back puts it on the corner. */
   background-position: calc(var(--g) / -2) calc(var(--g) / -2);
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.06),
-    0 6px 24px -12px rgb(0 0 0 / 0.18);
-  border: 1px solid var(--line);
-  /* The border shouldn't push the grid off the page's own squares. */
-  background-origin: padding-box;
-  background-clip: padding-box;
 }
 
 /* One line of the page: a row of squares, as tall as the text's line, and wrapped text keeps to the rows. */

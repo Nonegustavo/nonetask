@@ -1,4 +1,4 @@
-import { Check, RotateCcw, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { Button, Page, SkeletonCard } from '../../components/ui'
 import { useReview } from '../../db/hooks'
 import { tapFeedback } from '../../lib/haptics'
@@ -32,7 +32,6 @@ export default function ReviewPage() {
     <Page
       title="Revisão"
       subtitle={queue && queue.length > 0 ? `${queue.length} para decidir` : undefined}
-      icon={RotateCcw}
       tone="review"
     >
       {!queue ? (
@@ -60,7 +59,7 @@ export default function ReviewPage() {
             </span>
           </p>
           {current.entry.migrationCount > 0 && (
-            <p className="g-line pl-(--g) text-sm text-[var(--tone-review)]">
+            <p className="g-line pl-(--g) text-sm text-accent-ink">
               Já foi levada para frente {current.entry.migrationCount}{' '}
               {current.entry.migrationCount === 1 ? 'vez' : 'vezes'}. Ainda vale a pena?
             </p>

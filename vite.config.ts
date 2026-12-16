@@ -57,20 +57,30 @@ export default defineConfig(({ mode }) => ({
     VitePWA({
       disable: mode === 'android',
       registerType: 'autoUpdate',
-      pwaAssets: { image: 'public/icon.svg', preset: 'minimal-2023' },
+      // The icons are the family's clipboard in NoneTask's orange (Folhas 2), ready-made in public/.
+      includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon-180x180.png'],
       manifest: {
         name: 'NoneTask',
         short_name: 'NoneTask',
         description: 'Bullet journal: o dia, o mês e o futuro em listas rápidas.',
         lang: 'pt-BR',
-        theme_color: '#6d28d9',
-        background_color: '#09090b',
+        theme_color: '#15161a',
+        background_color: '#15161a',
         display: 'standalone',
         start_url: '.',
+        icons: [
+          { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
+          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'maskable-icon-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+          { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
         shortcuts: [{ name: 'Anotar', url: './#/?anotar=1' }],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        // The fonts too, so the app keeps its look offline; only the latin files, not latin-ext (the others are for
+        // alphabets the app doesn't use, and the browser only asks for them when one shows up).
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}', '**/*-latin-wght-*.woff2'],
       },
     }),
   ],

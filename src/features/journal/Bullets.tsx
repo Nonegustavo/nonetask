@@ -96,7 +96,7 @@ function BulletRow({
       onPointerDown={onHold}
       className={cx(
         'g-line relative flex items-start select-none [-webkit-touch-callout:none]',
-        lifted && 'z-10 rounded-md bg-surface shadow-lg ring-1 ring-line',
+        lifted && 'z-10 rounded-md bg-surface-2 shadow-lg shadow-black/40 ring-1 ring-line',
       )}
       style={{ ...indentStyle(depth), ...(lifted && { transform: `translateY(${lifted.dy}px)` }) }}
     >
@@ -124,7 +124,7 @@ function BulletRow({
       >
         <LineText entry={entry} struck={cancelled} />
         {stale && (
-          <span className="ml-2 rounded-full bg-[var(--tone-review)]/15 px-2 py-0.5 align-middle text-xs leading-none font-medium whitespace-nowrap text-[var(--tone-review)]">
+          <span className="ml-2 rounded-full bg-accent/15 px-2 py-0.5 align-middle text-xs leading-none font-medium whitespace-nowrap text-accent-ink">
             adiada {entry.migrationCount}×
           </span>
         )}
@@ -144,7 +144,7 @@ function BulletRow({
 export function LineText({ entry, struck }: { entry: Pick<Entry, 'time' | 'text' | 'type'>; struck?: boolean }) {
   return (
     <span className={cx(struck && 'strike')}>
-      {entry.time && <span className="mr-1.5 text-sm leading-none tabular-nums text-ink-2">{entry.time}</span>}
+      {entry.time && <span className="mr-1.5 font-display text-sm leading-none tabular-nums text-ink-2">{entry.time}</span>}
       <span className={cx(entry.type === 'note' && !struck && 'text-ink-2')}>{entry.text}</span>
     </span>
   )

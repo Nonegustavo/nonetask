@@ -60,6 +60,8 @@ export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
 function LinkedRow({ item, onToggle }: { item: LinkedItem; onToggle: () => void }) {
   const { row, content } = useGridSnap<HTMLLIElement, HTMLParagraphElement>()
   const closed = item.state !== 'open' && item.state !== 'late'
+  // An open line from another app has its sign in that app's color (green NoneFit, yellow NoneCash).
+  const own = item.source === 'bill' ? 'text-app-cash' : 'text-app-fit'
   const sign = (
     <Sign shape={signShape(item.type, item.state === 'done' ? 'done' : item.state === 'skipped' ? 'skipped' : 'open')} />
   )
@@ -70,12 +72,12 @@ function LinkedRow({ item, onToggle }: { item: LinkedItem; onToggle: () => void 
           type="button"
           aria-label={item.state === 'done' ? `Reabrir: ${item.text}` : `Concluir: ${item.text}`}
           onClick={onToggle}
-          className={cx('g-cell rounded-md hover:bg-surface-2', item.state === 'done' ? 'text-muted' : 'text-accent-ink')}
+          className={cx('g-cell rounded-md hover:bg-surface-2', item.state === 'done' ? 'text-muted' : own)}
         >
           {sign}
         </button>
       ) : (
-        <span className={cx('g-cell', closed ? 'text-muted' : 'text-accent-ink')}>{sign}</span>
+        <span className={cx('g-cell', closed ? 'text-muted' : own)}>{sign}</span>
       )}
       <p ref={content} className={cx('g-line min-w-0 flex-1', closed && 'text-muted')}>
         <span className={cx(item.state === 'skipped' && 'strike')}>
@@ -89,7 +91,7 @@ function LinkedRow({ item, onToggle }: { item: LinkedItem; onToggle: () => void 
       <span
         className={cx(
           'ml-1 self-center rounded px-1 text-[10px] leading-4 font-semibold tracking-wide uppercase',
-          item.source === 'bill' ? 'text-[var(--tone-month)]' : 'text-[var(--series-2)]',
+          own,
         )}
         title={`Vem do ${SOURCE_NAME[item.source]}`}
       >

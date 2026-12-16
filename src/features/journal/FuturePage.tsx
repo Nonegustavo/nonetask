@@ -1,4 +1,4 @@
-import { CalendarRange, ChevronRight } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 import { Page, SkeletonLines } from '../../components/ui'
 import { useMonthLists, useMonths } from '../../db/hooks'
@@ -24,7 +24,7 @@ export default function FuturePage() {
   const days = useMonths('daily', months[0], months.at(-1)!)
 
   return (
-    <Page title="Futuro" subtitle="Os próximos 12 meses" icon={CalendarRange} tone="future">
+    <Page title="Futuro" subtitle="Os próximos 12 meses" tone="future">
       <article className="paper" aria-label="Os próximos 12 meses">
         {months.map((month, index) => (
           <FutureMonth
@@ -58,7 +58,7 @@ function FutureMonth({
       <h2 className="g-line">
         <Link
           to={`/mes?mes=${month}`}
-          className="inline-flex items-center gap-1 rounded-md font-semibold first-letter:uppercase hover:bg-surface-2"
+          className="inline-flex items-center gap-1 rounded-md font-display font-semibold first-letter:uppercase hover:bg-surface-2"
         >
           <span className="first-letter:uppercase">{monthLabel(month)}</span>
           <ChevronRight size={16} className="text-muted" aria-hidden />
@@ -73,7 +73,7 @@ function FutureMonth({
             {days.map((entry) => (
               <li key={entry.id} className="flex items-start">
                 <Link to={`/?dia=${entry.date}`} className="g-line flex min-w-0 flex-1 items-center gap-2 rounded-md hover:bg-surface-2">
-                  <span className="w-(--g) shrink-0 text-center text-sm font-medium tabular-nums text-ink-2">{formatDay(entry.date!, 'dd')}</span>
+                  <span className="w-(--g) shrink-0 text-center font-display text-sm font-medium tabular-nums text-ink-2">{formatDay(entry.date!, 'dd')}</span>
                   <SummaryItem entry={entry} />
                 </Link>
                 {entry.note && <NoteLink note={entry.note} />}
