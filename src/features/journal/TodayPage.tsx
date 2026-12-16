@@ -1,9 +1,10 @@
 import { getWeek } from 'date-fns'
 import { Eye, EyeOff, Search } from 'lucide-react'
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { DayPager } from '../../components/DayPager'
-import { Button, IconButton, Page } from '../../components/ui'
+import type { PagerDrag } from '../../components/SwipePager'
+import { IconButton, Page } from '../../components/ui'
 import { usePage, useSettings } from '../../db/hooks'
 import { updateSettings } from '../../db/settings'
 import { holidayOn, holidaySettings } from '../../lib/holidays'
@@ -12,19 +13,12 @@ import { useToday } from '../../lib/useToday'
 import { LinkedLines } from '../linked/LinkedLines'
 import { Bullets } from './Bullets'
 import { MonthBlock, OthersBlock } from './DayAside'
-import { DailyNoteButton, openDailyNote } from './NoteLink'
+import { DailyNoteButton } from './NoteLink'
 import type { JournalPage } from './logic'
 import { QuickAdd } from './QuickAdd'
 import { ReflectionCard } from './Reflection'
 import { ensureRepeats } from './store'
 import { WeekStrip } from './WeekStrip'
-
-/** The writing line of a day's page, for "Novo registro" to bring the cursor to it. */
-function focusWritingLine(day: DayKey) {
-  const field = document.querySelector<HTMLInputElement>(`[data-day="${day}"] input[aria-label="Nova anotação"]`)
-  field?.focus()
-  field?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-}
 
 /**
  * The day's page, as a sheet of the dot-grid notebook: the date at the top, what the other apps bring
@@ -56,6 +50,17 @@ export default function TodayPage() {
       ),
     [today, setParams],
   )
+  // While a sideways drag is more than halfway to the next day, the week strip already marks that day
+  // (and shows its week). Kept with the day it started from, so once the day changes it's let go.
+  const [preview, setPreview] = useState<{ from: DayKey; to: DayKey }>()
+  const dragging = useCallback(
+    (drag: PagerDrag<DayKey>) => {
+      const to = drag.to !== undefined && drag.fraction >= 0.5 ? drag.to : undefined
+      setPreview((now) => (to === undefined ? undefined : now?.from === day && now.to === to ? now : { from: day, to }))
+    },
+    [day],
+  )
+  const marked = preview?.from === day ? preview.to : day
   const drawDay = useCallback(
     (key: DayKey) => <DayPaper day={key} today={today} autoFocus={quickNote && key === today} />,
     [today, quickNote],
@@ -80,26 +85,19 @@ export default function TodayPage() {
           >
             {hideDone ? <EyeOff size={19} /> : <Eye size={19} />}
           </IconButton>
-          {/* On the computer, as in the family's screens: the day's note and a new bullet, as buttons. */}
-          <Button className="hidden lg:inline-flex" onClick={() => openDailyNote(day)}>
-            Nota do dia
-          </Button>
-          <Button variant="primary" className="hidden lg:inline-flex" onClick={() => focusWritingLine(day)}>
-            Novo registro
-          </Button>
         </>
       }
     >
-      <WeekStrip day={day} today={today} onPick={turn} />
+      <WeekStrip day={marked} today={today} onPick={turn} />
       <div className="lg:flex">
         <div className="min-w-0 lg:flex-1">
-          <DayPager date={day} onChange={turn}>
+          <DayPager date={day} onChange={turn} onDrag={dragging}>
             {drawDay}
           </DayPager>
         </div>
         {/* Above the pager (a page turning slides under it, not over it), and down the whole row. */}
         <aside aria-label="Ao lado do dia" className="relative z-10 hidden w-[360px] shrink-0 bg-plane pl-5 lg:block">
-          <div className="sticky top-8 flex flex-col gap-4">
+          <div className="sticky top-24 flex flex-col gap-4">
             <MonthBlock day={day} today={today} onPick={turn} />
             <OthersBlock day={day} today={today} />
           </div>

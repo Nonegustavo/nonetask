@@ -4,12 +4,21 @@ import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
 import { SETTINGS_ID, db } from '../../db/schema'
 import type { ReminderSetting } from '../../db/types'
+import { vibrationSetting } from '../../lib/vibration'
 import { dayKey, shiftDay } from '../../lib/dates'
 import { isAndroidApp } from '../../lib/platform'
 import { loadHolidays, repeatingSources } from '../journal/store'
 import { AHEAD_DAYS, reminderPlan, type Reminder } from './plan'
 
 export const CHANNEL = 'lembretes'
+/**
+ * The same reminders without vibration. Android fixes a channel's vibration once it exists, so turning
+ * it off in Ajustes moves the reminders to this second channel instead.
+ */
+export const QUIET_CHANNEL = 'lembretes-sem-vibrar'
+
+/** A reminder as set on the phone: the plan's, on the channel that vibrates or the quiet one. */
+type SetReminder = Reminder & { channel: string }
 
 /** What the phone allows, for the Ajustes card. */
 export interface ReminderStatus {
@@ -43,7 +52,7 @@ const ASKED_KEY = 'nonetask.reminders.asked'
 /** What each notification set now says, to set again only the ones that changed. */
 const SET_KEY = 'nonetask.reminders.set'
 
-const signature = (r: Reminder) => `${r.at}|${r.title}|${r.body}`
+const signature = (r: SetReminder) => `${r.at}|${r.title}|${r.body}|${r.channel}`
 
 function readSet(): Record<string, string> {
   try {
@@ -53,10 +62,11 @@ function readSet(): Record<string, string> {
   }
 }
 
-async function compute(): Promise<Reminder[]> {
+async function compute(): Promise<SetReminder[]> {
   const settings = await db.settings.get(SETTINGS_ID)
   const setting = reminderSetting(settings?.reminders)
   if (!setting.on) return []
+  const channel = vibrationSetting(settings?.vibration).reminders ? CHANNEL : QUIET_CHANNEL
   const today = dayKey()
   const [entries, sources] = await Promise.all([
     // Deleted rows too: a deleted repeating copy must not come back as a reminder.
@@ -65,13 +75,13 @@ async function compute(): Promise<Reminder[]> {
     // The holidays in the settings, which move some repetitions (and come back here when they change).
     loadHolidays(),
   ])
-  return reminderPlan(entries, sources, Date.now(), today, setting.before)
+  return reminderPlan(entries, sources, Date.now(), today, setting.before).map((r) => ({ ...r, channel }))
 }
 
 let applying: Promise<void> = Promise.resolve()
 
 /** Makes the phone's set reminders match the plan: cancels the ones gone or changed, sets the new. */
-async function apply(plan: Reminder[]): Promise<void> {
+async function apply(plan: SetReminder[]): Promise<void> {
   let { display } = await LocalNotifications.checkPermissions()
   if (display !== 'granted' && plan.length > 0 && !localStorage.getItem(ASKED_KEY)) {
     localStorage.setItem(ASKED_KEY, '1')
@@ -97,7 +107,7 @@ async function apply(plan: Reminder[]): Promise<void> {
         id: r.id,
         title: r.title,
         body: r.body,
-        channelId: CHANNEL,
+        channelId: r.channel,
         schedule: { at: new Date(r.at), allowWhileIdle: true },
         // Without the phone's "alarms and reminders" permission it is set as near the time as Android
         // allows, and no settings screen pops up in the middle of using the app.
@@ -116,7 +126,7 @@ export function refreshReminders(): void {
   void compute().then(queue)
 }
 
-function queue(plan: Reminder[]) {
+function queue(plan: SetReminder[]) {
   applying = applying
     .then(() => apply(plan))
     .catch((error: unknown) => {
@@ -156,13 +166,21 @@ export function startReminders(): void {
     visibility: 1,
     vibration: true,
   }).catch(() => undefined)
+  void LocalNotifications.createChannel({
+    id: QUIET_CHANNEL,
+    name: 'Lembretes sem vibrar',
+    description: 'Os mesmos lembretes, quando a vibração deles está desligada nos Ajustes do NoneTask',
+    importance: 4,
+    visibility: 1,
+    vibration: false,
+  }).catch(() => undefined)
   void LocalNotifications.addListener('localNotificationActionPerformed', ({ notification }) => {
     const day = (notification.extra as { day?: string } | undefined)?.day
     if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) location.hash = day === dayKey() ? '#/' : `#/?dia=${day}`
   })
   let timer: ReturnType<typeof setTimeout> | undefined
   let last = ''
-  const send = (plan: Reminder[]) => {
+  const send = (plan: SetReminder[]) => {
     const key = JSON.stringify(plan)
     if (key === last) return
     last = key

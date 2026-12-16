@@ -1,6 +1,6 @@
 import { createContext, startTransition, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { tapFeedback } from '../lib/haptics'
+import { feedback } from '../lib/haptics'
 import { lockOf, pageSlots, releaseTarget, rubberBand, settleMs, velocityOf, type Sample, type Side } from './swipe'
 import { cx } from './ui'
 
@@ -394,7 +394,7 @@ export function SwipePager<K extends string>({
       const ms = reduced ? 0 : settleMs(to - x, velocity)
       dragged({ to: key, fraction: 1, settleMs: ms })
       run(x, to, ms, EASE_OUT, () => {
-        tapFeedback()
+        feedback('swipe')
         // The neighbor is the page now; the pages go back to rest once React has swapped them. The
         // page left behind is the new one's neighbor: it stays drawn. The screen hears of the new
         // page as a transition: what it redraws then mustn't hold up the swap.

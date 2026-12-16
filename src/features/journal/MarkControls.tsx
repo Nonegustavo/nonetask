@@ -4,7 +4,7 @@ import { Modal } from '../../components/Modal'
 import { cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import type { Entry } from '../../db/types'
-import { tapFeedback } from '../../lib/haptics'
+import { feedback } from '../../lib/haptics'
 import { entryMarks, signifiersOf } from './marks'
 import { setMark } from './store'
 
@@ -80,7 +80,7 @@ export function SignifierPicker({
                 type="button"
                 aria-pressed={active}
                 onClick={() => {
-                  tapFeedback()
+                  feedback('marks')
                   onToggle(symbol, !active)
                 }}
                 className={cx(

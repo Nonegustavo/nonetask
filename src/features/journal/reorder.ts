@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Entry } from '../../db/types'
-import { tapFeedback } from '../../lib/haptics'
+import { feedback } from '../../lib/haptics'
 import type { Line } from './logic'
 
 /** How long a finger rests on a line before the line lifts and can be dragged. */
@@ -114,7 +114,7 @@ export function useReorder(lines: Line[], onDrop: (id: string, index: number) =>
       if (!measured) return finish()
       active = { ...measured, current: undefined as unknown as Dragging }
       active.current = place(y0)
-      tapFeedback()
+      feedback('hold')
       setDragging(active.current)
     }, HOLD_MS)
 

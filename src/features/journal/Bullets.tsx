@@ -4,7 +4,7 @@ import { useGridSnap } from '../../components/gridSnap'
 import { SkeletonLines, cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import type { Entry } from '../../db/types'
-import { tapFeedback } from '../../lib/haptics'
+import { feedback } from '../../lib/haptics'
 import { EntrySheet } from './EntrySheet'
 import { hideDoneLines, isStale, pageLines, type JournalPage } from './logic'
 import { MarkCell, MarkPicker } from './MarkControls'
@@ -106,7 +106,7 @@ function BulletRow({
           type="button"
           aria-label={entry.status === 'done' ? `Reabrir: ${entry.text}` : `Concluir: ${entry.text}`}
           onClick={() => {
-            tapFeedback()
+            feedback('done')
             void toggleDone(entry.id)
           }}
           className={cx('g-cell rounded-md hover:bg-surface-2', entry.status === 'done' ? 'text-muted' : 'text-accent-ink')}

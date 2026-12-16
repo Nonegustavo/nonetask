@@ -1,3 +1,4 @@
+import type { VibrationSetting } from '../lib/vibration'
 import type { DayKey } from '../lib/dates'
 import type { HolidaySettings } from '../lib/holidays'
 
@@ -41,6 +42,8 @@ export interface Settings extends Synced {
   holidays?: Partial<HolidaySettings>
   /** Done tasks and events left off the pages (true), or shown, crossed (the default). */
   hideDone?: boolean
+  /** The app's vibrations: on or off, and how strong for each moment (see lib/vibration). */
+  vibration?: VibrationSetting
 }
 
 export interface ReminderSetting {

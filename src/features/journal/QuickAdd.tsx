@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import type { EntryType } from '../../db/types'
-import { tapFeedback } from '../../lib/haptics'
+import { feedback } from '../../lib/haptics'
 import { nextType, parseQuick, stripTypeSign, type JournalPage } from './logic'
 import { extraSymbols, signifiersOf } from './marks'
 import { MarkSlot, SignifierPicker } from './MarkControls'
@@ -42,7 +42,7 @@ export function QuickAdd({
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!quick) return
-    tapFeedback()
+    feedback('add')
     const typedMarks = [...(quick.priority ? ['*'] : []), ...(quick.inspiration ? ['!'] : []), ...(quick.marks ?? [])]
     const all = [...new Set([...marks, ...typedMarks])]
     const others = all.filter((m) => m !== '*' && m !== '!')
@@ -61,7 +61,7 @@ export function QuickAdd({
   }
 
   function cycle() {
-    tapFeedback()
+    feedback('type')
     setPicked(nextType(shown))
     setText((current) => stripTypeSign(current, extra))
   }

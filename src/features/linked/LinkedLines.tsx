@@ -6,7 +6,7 @@ import { cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import { db } from '../../db/schema'
 import type { DayKey } from '../../db/types'
-import { tapFeedback } from '../../lib/haptics'
+import { feedback } from '../../lib/haptics'
 import { Sign, signShape } from '../journal/Sign'
 import { linkedItems, mirrorOf, type LinkedItem } from './items'
 import { toggleBill, toggleHabit } from './sync'
@@ -32,7 +32,7 @@ export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
 
   async function toggle(item: LinkedItem) {
     if (!item.action) return
-    tapFeedback()
+    feedback('linked')
     const action = item.action
     const done =
       action.kind === 'habit' ? await toggleHabit(action.habitId, action.date) : await toggleBill(action.billId, action.month, today)

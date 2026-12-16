@@ -1,7 +1,7 @@
 import { Check, X } from 'lucide-react'
 import { Button, Page, SkeletonCard } from '../../components/ui'
 import { useReview } from '../../db/hooks'
-import { tapFeedback } from '../../lib/haptics'
+import { feedback } from '../../lib/haptics'
 import { monthLabel, monthOf, shiftMonth } from '../../lib/months'
 import { useToday } from '../../lib/useToday'
 import { MigrateActions, whereLabel } from './EntrySheet'
@@ -69,7 +69,7 @@ export default function ReviewPage() {
               <Button
                 size="sm"
                 onClick={() => {
-                  tapFeedback()
+                  feedback('done')
                   void setStatus(current.entry.id, 'done')
                 }}
               >

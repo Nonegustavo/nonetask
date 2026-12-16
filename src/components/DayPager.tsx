@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { shiftDay, type DayKey } from '../lib/dates'
-import { SwipePager } from './SwipePager'
+import { SwipePager, type PagerDrag } from './SwipePager'
 
 /**
  * The days as pages: dragged sideways, the day follows the finger and the one before or after comes
@@ -12,11 +12,14 @@ import { SwipePager } from './SwipePager'
 export function DayPager({
   date,
   onChange,
+  onDrag,
   className,
   children,
 }: {
   date: DayKey
   onChange: (date: DayKey) => void
+  /** Follows a sideways drag as it goes (the week strip marks the day it heads to). */
+  onDrag?: (drag: PagerDrag<DayKey>) => void
   className?: string
   children: (day: DayKey) => ReactNode
 }) {
@@ -27,6 +30,7 @@ export function DayPager({
       // Day keys (yyyy-MM-dd) sort as text.
       compare={(a, b) => a.localeCompare(b)}
       onChange={onChange}
+      onDrag={onDrag}
       className={className}
       ahead
     >

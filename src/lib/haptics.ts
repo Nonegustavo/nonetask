@@ -1,20 +1,29 @@
 import { Capacitor } from '@capacitor/core'
-import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics'
+import { Haptics, ImpactStyle } from '@capacitor/haptics'
+import { levelFor, type VibrationEvent, type VibrationLevel, type VibrationSetting } from './vibration'
 
 const native = () => Capacitor.isNativePlatform()
 
-/** A light tap under the finger for a small action done (a habit checked, a glass of water, a set). */
-export function tapFeedback(): void {
-  if (native()) void Haptics.impact({ style: ImpactStyle.Light }).catch(() => undefined)
+const STYLE: Record<Exclude<VibrationLevel, 'off'>, ImpactStyle> = {
+  light: ImpactStyle.Light,
+  medium: ImpactStyle.Medium,
+  strong: ImpactStyle.Heavy,
 }
 
-/** A firmer tap when something starts (a workout). */
-export function startFeedback(): void {
-  if (native()) void Haptics.impact({ style: ImpactStyle.Medium }).catch(() => undefined)
+/** The vibration setting now (Ajustes), kept current by `startVibration`. */
+let current: VibrationSetting | undefined
+
+export function setVibrationSetting(setting: VibrationSetting | undefined): void {
+  current = setting
 }
 
-/** The "done!" pattern for a goal met or a record. */
-export function successFeedback(): void {
-  if (native()) void Haptics.notification({ type: NotificationType.Success }).catch(() => undefined)
-  else navigator.vibrate?.([30, 40, 30])
+/** A tap of the given strength under the finger (Android app only). */
+export function vibrateAt(level: VibrationLevel): void {
+  if (level === 'off' || !native()) return
+  void Haptics.impact({ style: STYLE[level] }).catch(() => undefined)
+}
+
+/** The tap for a moment in the app, as strong as Ajustes says (or none). */
+export function feedback(event: VibrationEvent): void {
+  vibrateAt(levelFor(current, event))
 }
