@@ -104,7 +104,7 @@ public class DayWidget extends AppWidgetProvider {
     /** "• 14:30 Dentista": the sign in the accent while open, closed lines grey, cancelled ones struck. */
     private static CharSequence line(JSONObject line) {
         SpannableStringBuilder text = new SpannableStringBuilder();
-        for (int i = 0; i < line.optInt("depth"); i++) text.append("    ");
+        for (int i = 0; i < line.optInt("depth"); i++) text.append("   ");
         String sign = line.optString("sign", "•");
         boolean closed = line.optBoolean("closed");
         int start = text.length();
@@ -112,7 +112,7 @@ public class DayWidget extends AppWidgetProvider {
         if (!closed && "•".equals(sign)) {
             text.setSpan(new ForegroundColorSpan(ACCENT), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        text.append("  ");
+        text.append(" ");
         String time = line.optString("time", "");
         if (!time.isEmpty()) {
             int from = text.length();

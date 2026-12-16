@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The home-screen widget: today's date, how many tasks are open, a button to write on the page, and
-     the page's lines. DayWidget fills it with what the app last sent. -->
+     the page's lines. DayWidget fills it with what the app last sent. The lines sit closer to the left
+     edge than the title (8dp against 14dp). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
     android:orientation="vertical"
-    android:paddingStart="14dp"
+    android:paddingStart="8dp"
     android:paddingTop="10dp"
     android:paddingEnd="10dp"
     android:paddingBottom="10dp">
@@ -16,7 +17,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingStart="6dp">
 
         <TextView
             android:layout_width="wrap_content"
