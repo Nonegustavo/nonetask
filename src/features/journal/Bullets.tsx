@@ -1,53 +1,169 @@
 import { Repeat } from 'lucide-react'
-import { useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { useGridSnap } from '../../components/gridSnap'
 import { SkeletonLines, cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import type { Entry } from '../../db/types'
 import { feedback } from '../../lib/haptics'
 import { EntrySheet } from './EntrySheet'
-import { hideDoneLines, isStale, pageLines, type JournalPage } from './logic'
+import { LineEditor, type LineMoves } from './LineEditor'
+import { byOrder, hideDoneLines, indent, isStale, pageLines, quickText, writerPlace, writerRange, type JournalPage, type Line, type QuickEntry } from './logic'
+import { entryMarks } from './marks'
 import { MarkCell, MarkPicker } from './MarkControls'
 import { NoteLink } from './NoteLink'
 import { Sign, signShape } from './Sign'
 import { fullIndex, useReorder, type Dragging } from './reorder'
-import { reorderEntry, toggleDone } from './store'
+import { addEntry, addEntryAt, editEntry, indentEntry, nudgeEntry, outdentEntry, reorderEntry, toggleDone } from './store'
+
+/** The next empty line of a page, where new bullets are written. */
+export interface Adder {
+  placeholder?: string
+  autoFocus?: boolean
+}
+
+/**
+ * Where the next empty line sits: after the line `after` (null: before the first one; undefined: at the
+ * end of the page), hanging `depth` squares in.
+ */
+interface Writer {
+  page: string
+  after?: string | null
+  depth: number
+}
+
+const pageKey = (page: JournalPage) => (page.log === 'daily' ? `d:${page.date}` : `m:${page.month}`)
 
 /**
  * A page's bullets, each under its parent, one row of the grid per line: the signifiers (* !) sit in
  * the square before the bullet's sign, the sign fills a square, each level of indent is a square more,
- * and the text starts on the next dot. Tapping the sign of a task or an event checks it off; the text opens it; the
- * square before the sign puts a signifier on it.
+ * and the text starts on the next dot. Tapping the sign of a task or an event checks it off; tapping the
+ * text writes on the line right there; holding the line opens its detailed editing (or, dragged, moves
+ * it). The square before the sign puts a signifier on it. With `adder`, the page's next empty line comes
+ * after them, and it can be moved among them (Tab, Page Up, Page Down) to write a bullet anywhere.
  */
-export function Bullets({ page, entries, empty }: { page: JournalPage; entries: Entry[] | undefined; empty?: string }) {
-  const [open, setOpen] = useState<string>()
+export function Bullets({ page, entries, empty, adder }: { page: JournalPage; entries: Entry[] | undefined; empty?: string; adder?: Adder }) {
+  const [sheet, setSheet] = useState<{ id: string; draft?: QuickEntry }>()
+  const [editing, setEditing] = useState<string>()
   const [marking, setMarking] = useState<string>()
+  const key = pageKey(page)
+  const [writerState, setWriter] = useState<Writer>({ page: key, depth: 0 })
+  const writer: Writer = writerState.page === key ? writerState : { page: key, depth: 0 }
   const { staleAfter, hideDone } = useSettings()
   const all = entries ? pageLines(entries) : []
   const lines = hideDone ? hideDoneLines(all) : all
-  const { list, dragging, start } = useReorder(lines, (id, index) => void reorderEntry(page, id, fullIndex(all, lines, id, index)))
+  const { list, dragging, start } = useReorder(
+    lines,
+    (id, index) => void reorderEntry(page, id, fullIndex(all, lines, id, index)),
+    // Held and let go without moving: the detailed editing.
+    (id) => {
+      setEditing(undefined)
+      setSheet({ id })
+    },
+  )
+  // Where the empty line is among the lines shown. While the bullet just written isn't on the page yet,
+  // it stays where it was.
+  const lastAt = useRef(lines.length)
+  let at = writer.after === undefined ? lines.length : writer.after === null ? 0 : lines.findIndex((l) => l.entry.id === writer.after) + 1
+  if (writer.after && at === 0) at = Math.min(lastAt.current, lines.length)
+  useEffect(() => {
+    lastAt.current = at
+  })
+  // A bullet opened on the page that went away (deleted, hidden) closes.
+  useEffect(() => {
+    if (editing && entries && !lines.some((l) => l.entry.id === editing)) setEditing(undefined)
+  }, [editing, entries, lines])
+
   if (!entries) return <SkeletonLines lines={3} />
-  const selected = entries.find((e) => e.id === open)
+  const selected = sheet && entries.find((e) => e.id === sheet.id)
   const toMark = entries.find((e) => e.id === marking)
+
+  const place = writerPlace(lines, at, writer.depth)
+  const range = writerRange(lines, at)
+  const writerAfter = (spot: number): string | null | undefined => (spot >= lines.length ? undefined : spot === 0 ? null : lines[spot - 1].entry.id)
+  const writerMoves: LineMoves = {
+    indent: place.depth < range.most ? () => setWriter({ ...writer, depth: place.depth + 1 }) : undefined,
+    outdent: place.depth > range.least ? () => setWriter({ ...writer, depth: place.depth - 1 }) : undefined,
+    up: at > 0 ? () => setWriter({ page: key, after: writerAfter(at - 1), depth: place.depth }) : undefined,
+    down: at < lines.length ? () => setWriter({ page: key, after: writerAfter(at + 1), depth: place.depth }) : undefined,
+  }
+  const write = (quick: QuickEntry) => {
+    // At the end and at the top level: written at the end of the page, as always.
+    if (writer.after === undefined && place.depth === 0) return void addEntry(page, quick)
+    void addEntryAt(page, quick, place.parentId, place.afterId).then((row) => {
+      // The empty line comes right after what was just written, as deep as it was.
+      setWriter((now) => (now.page === key && now.after !== undefined ? { ...now, after: row.id, depth: place.depth } : now))
+    })
+  }
+  const writerLine = adder && (
+    <li key="writer">
+      <LineEditor
+        key={key}
+        start={{ type: 'task', text: '', marks: [] }}
+        depth={place.depth}
+        placeholder={adder.placeholder}
+        autoFocus={adder.autoFocus}
+        moves={writerMoves}
+        where={`${at}:${place.depth}`}
+        onSubmit={write}
+      />
+    </li>
+  )
+
+  const editMoves = (entry: Entry): LineMoves => {
+    const siblings = entries.filter((e) => !e.deleted && (e.parentId ?? undefined) === (entry.parentId ?? undefined)).sort(byOrder)
+    const index = siblings.findIndex((e) => e.id === entry.id)
+    const onPage = entries.some((e) => e.id === entry.parentId)
+    return {
+      indent: indent(entries, entry.id) ? () => void indentEntry(page, entry.id) : undefined,
+      outdent: entry.parentId && onPage ? () => void outdentEntry(page, entry.id) : undefined,
+      up: index > 0 ? () => void nudgeEntry(page, entry.id, -1) : undefined,
+      down: index >= 0 && index < siblings.length - 1 ? () => void nudgeEntry(page, entry.id, 1) : undefined,
+    }
+  }
+  const finishEdit = (entry: Entry, quick: QuickEntry | undefined, keep: boolean) => {
+    setEditing((now) => (now === entry.id ? undefined : now))
+    if (!keep || !quick || quickText(quick) === quickText(entry)) return
+    // A bullet that repeats asks which of its days change, in its detailed editing.
+    if (entry.seriesId || entry.repeat) return setSheet({ id: entry.id, draft: quick })
+    void editEntry(entry.id, quick)
+  }
+
+  const rows: Line[] = lines
   return (
     <>
-      {lines.length === 0 ? (
-        empty !== '' && <p className="g-line pl-(--g) text-muted">{empty ?? 'Nada anotado ainda.'}</p>
-      ) : (
+      {lines.length === 0 && empty !== '' && <p className="g-line pl-(--g) text-muted">{empty ?? 'Nada anotado ainda.'}</p>}
+      {(lines.length > 0 || writerLine) && (
         // Hold a line to lift it, then drag it up or down among the lines under the same parent.
         <ul ref={list} className="relative">
-          {lines.map(({ entry, depth }) => (
-            <BulletRow
-              key={entry.id}
-              entry={entry}
-              depth={depth}
-              stale={isStale(entry, staleAfter)}
-              onOpen={() => setOpen(entry.id)}
-              onMark={() => setMarking(entry.id)}
-              onHold={(event) => start(event, entry, depth)}
-              lifted={dragging?.id === entry.id ? dragging : undefined}
-            />
-          ))}
+          {rows.flatMap(({ entry, depth }, i) => [
+            ...(i === at && writerLine ? [writerLine] : []),
+            editing === entry.id ? (
+              <li key={entry.id} data-entry-id={entry.id}>
+                <LineEditor
+                  start={{ type: entry.type, text: entry.text, time: entry.time, marks: entryMarks(entry) }}
+                  depth={depth}
+                  editing
+                  autoFocus
+                  moves={editMoves(entry)}
+                  where={`${i}:${depth}:${entry.parentId ?? ''}`}
+                  onSubmit={() => undefined}
+                  onClose={(quick, keep) => finishEdit(entry, quick, keep)}
+                />
+              </li>
+            ) : (
+              <BulletRow
+                key={entry.id}
+                entry={entry}
+                depth={depth}
+                stale={isStale(entry, staleAfter)}
+                onEdit={() => setEditing(entry.id)}
+                onMark={() => setMarking(entry.id)}
+                onHold={(event) => start(event, entry, depth)}
+                lifted={dragging?.id === entry.id ? dragging : undefined}
+              />
+            ),
+          ])}
+          {at >= rows.length && writerLine}
           {dragging && (
             <li
               aria-hidden
@@ -57,7 +173,7 @@ export function Bullets({ page, entries, empty }: { page: JournalPage; entries: 
           )}
         </ul>
       )}
-      {selected && <EntrySheet page={page} entry={selected} onClose={() => setOpen(undefined)} />}
+      {selected && <EntrySheet page={page} entry={selected} draft={sheet.draft} onClose={() => setSheet(undefined)} />}
       {toMark && <MarkPicker entry={toMark} onClose={() => setMarking(undefined)} />}
     </>
   )
@@ -70,7 +186,7 @@ function BulletRow({
   entry,
   depth,
   stale,
-  onOpen,
+  onEdit,
   onMark,
   onHold,
   lifted,
@@ -78,7 +194,7 @@ function BulletRow({
   entry: Entry
   depth: number
   stale: boolean
-  onOpen: () => void
+  onEdit: () => void
   onMark: () => void
   onHold: (event: PointerEvent<HTMLLIElement>) => void
   lifted?: Dragging
@@ -119,7 +235,7 @@ function BulletRow({
       <button
         ref={content}
         type="button"
-        onClick={onOpen}
+        onClick={onEdit}
         className={cx('g-line min-w-0 flex-1 rounded-md text-left hover:bg-surface-2', closed && 'text-muted')}
       >
         <LineText entry={entry} struck={cancelled} />

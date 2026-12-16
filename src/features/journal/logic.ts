@@ -39,11 +39,18 @@ const TIME = /^(\d{1,2})(?::(\d{2})|h(\d{2})?)(?=\s|$)/i
  * "! " inspiração), then an optional time ("14:30", "9h", "9h30"), then the text. Without a sign, it's
  * `defaultType` (the kind picked beside the field; a task unless said otherwise). Each sign is followed by a space, so "-5 kg" or "ok" stay plain text.
  */
-export function parseQuick(input: string, defaultType: EntryType = 'task', extraMarks: readonly string[] = []): QuickEntry | undefined {
+export function parseQuick(
+  input: string,
+  defaultType: EntryType = 'task',
+  extraMarks: readonly string[] = [],
+  /** Whether to read the signs at the start, and the time: the line being written has its own squares for them. */
+  read: { signs?: boolean; time?: boolean } = {},
+): QuickEntry | undefined {
   let rest = input.trim()
   const entry: QuickEntry = { type: defaultType, text: '' }
   let typed = false
   for (;;) {
+    if (read.signs === false) break
     const first = firstGrapheme(rest)
     const sign: Partial<QuickEntry> | undefined = SIGNS[first] ?? (extraMarks.includes(first) ? { marks: [first] } : undefined)
     // `o` must stand alone ("o médico"), and every sign needs the space after it (or ends the line).
@@ -55,7 +62,7 @@ export function parseQuick(input: string, defaultType: EntryType = 'task', extra
     Object.assign(entry, sign, marks && { marks })
     rest = rest.slice(first.length).trimStart()
   }
-  const time = TIME.exec(rest)
+  const time = read.time === false ? null : TIME.exec(rest)
   if (time) {
     const hours = Number(time[1])
     const minutes = Number(time[2] ?? time[3] ?? 0)
@@ -88,6 +95,37 @@ export function stripTypeSign(input: string, extraMarks: readonly string[] = [])
     kept += `${first} `
     rest = rest.slice(first.length).trimStart()
   }
+}
+
+/**
+ * The signs typed at the start of a line, once each is followed by its space ("- ", "* o "): they go to
+ * their squares (the kind to the bullet's square, * ! and the others to the square before it) and leave
+ * the text. `kind: false` leaves a sign of kind where it is (the line already took one: in "- o pneu",
+ * the o is the note's first word). Undefined when nothing at the start is a sign yet.
+ */
+export function leadingSigns(
+  input: string,
+  extraMarks: readonly string[] = [],
+  kind = true,
+): { type?: EntryType; marks: string[]; rest: string } | undefined {
+  let rest = input.trimStart()
+  let type: EntryType | undefined
+  const marks: string[] = []
+  let found = false
+  for (;;) {
+    const first = firstGrapheme(rest)
+    const sign: Partial<QuickEntry> | undefined = SIGNS[first] ?? (extraMarks.includes(first) ? { marks: [first] } : undefined)
+    // Only a sign with its space after it: "o" could still become "ontem".
+    if (!sign || rest.length <= first.length || !/\s/.test(rest[first.length])) break
+    if (sign.type && (type || !kind)) break
+    if (sign.type) type = sign.type
+    if (sign.priority) marks.push('*')
+    if (sign.inspiration) marks.push('!')
+    if (sign.marks) marks.push(...sign.marks)
+    found = true
+    rest = rest.slice(first.length + 1)
+  }
+  return found ? { ...(type && { type }), marks: [...new Set(marks)], rest: rest.trimStart() } : undefined
 }
 
 /** The sign drawn in front of a bullet. */
@@ -158,22 +196,67 @@ export function pageLines(entries: Entry[]): Line[] {
 }
 
 /**
- * The lines left when done bullets are hidden: a done task or event goes, unless something under it is
- * still showing (it stays, so what hangs under it keeps its place).
+ * The lines left when done bullets are hidden: a done task or event goes, and what hangs under it goes
+ * with it (a note, a done task). It stays only when a task or an event under it is still not done: then
+ * it keeps its place, so that one keeps hanging where it was.
  */
 export function hideDoneLines(lines: Line[]): Line[] {
-  const shown = new Array<boolean>(lines.length)
+  const isDone = (entry: Entry) => entry.status === 'done' && entry.type !== 'note'
+  // Whether a line has, somewhere under it, a task or an event that isn't done.
+  const holds = new Array<boolean>(lines.length).fill(false)
   for (let i = lines.length - 1; i >= 0; i--) {
-    const { entry, depth } = lines[i]
-    if (!(entry.status === 'done' && entry.type !== 'note')) {
-      shown[i] = true
-      continue
+    for (let j = i + 1; j < lines.length && lines[j].depth > lines[i].depth; j++) {
+      const { entry } = lines[j]
+      if ((entry.type !== 'note' && !isDone(entry)) || holds[j]) {
+        holds[i] = true
+        break
+      }
     }
-    let below = false
-    for (let j = i + 1; j < lines.length && lines[j].depth > depth; j++) below ||= shown[j]
-    shown[i] = below
   }
+  // Walking down the page: a line shows when its parent shows and it isn't a done one holding nothing.
+  const shown: boolean[] = []
+  const parents: { depth: number; shown: boolean }[] = []
+  lines.forEach(({ entry, depth }, i) => {
+    while (parents.length && parents.at(-1)!.depth >= depth) parents.pop()
+    const parentShown = parents.length === 0 || parents.at(-1)!.shown
+    shown[i] = parentShown && (!isDone(entry) || holds[i])
+    parents.push({ depth, shown: shown[i] })
+  })
   return lines.filter((_, i) => shown[i])
+}
+
+/**
+ * Where the line being written goes, sitting at `at` among the lines shown (before `lines[at]`; at the
+ * end when it's past the last) and hanging `depth` squares in. It can't hang deeper than one square
+ * under the line above it, nor less deep than the line under it (that one would end up on the wrong
+ * side of it). Returns the depth it takes, the bullet it goes under and the sibling it goes after
+ * (none: it's the first under its parent).
+ */
+export function writerPlace(lines: Line[], at: number, depth: number): { depth: number; parentId?: string; afterId?: string } {
+  const spot = Math.max(0, Math.min(lines.length, at))
+  const above = lines[spot - 1]
+  const below = lines[spot]
+  const most = above ? above.depth + 1 : 0
+  const least = Math.min(below?.depth ?? 0, most)
+  const d = Math.max(least, Math.min(most, depth))
+  let parentId: string | undefined
+  let afterId: string | undefined
+  for (let i = spot - 1; i >= 0; i--) {
+    const line = lines[i]
+    if (line.depth === d && afterId === undefined) afterId = line.entry.id
+    if (line.depth < d) {
+      parentId = line.entry.id
+      break
+    }
+  }
+  return { depth: d, ...(parentId && { parentId }), ...(afterId && { afterId }) }
+}
+
+/** The depths the line being written can take at `at`: from `least` to `most`. */
+export function writerRange(lines: Line[], at: number): { least: number; most: number } {
+  const spot = Math.max(0, Math.min(lines.length, at))
+  const most = spot > 0 ? lines[spot - 1].depth + 1 : 0
+  return { least: Math.min(lines[spot]?.depth ?? 0, most), most }
 }
 
 /** The order for a bullet added at the end of these siblings. */

@@ -10,7 +10,6 @@ import { Bullets } from './Bullets'
 import { SummaryItem, summaryLines } from './DaySummary'
 import { futureMonths } from './logic'
 import { NoteLink } from './NoteLink'
-import { QuickAdd } from './QuickAdd'
 
 /**
  * The months ahead, read straight from those months: each month's own list first, then the bullets
@@ -64,7 +63,7 @@ function FutureMonth({
           <ChevronRight size={16} className="text-muted" aria-hidden />
         </Link>
       </h2>
-      <Bullets page={page} entries={list} empty="" />
+      <Bullets page={page} entries={list} empty="" adder={{ placeholder: 'Para este mês…' }} />
       {!days ? (
         <SkeletonLines lines={1} />
       ) : (
@@ -82,7 +81,6 @@ function FutureMonth({
           </ul>
         )
       )}
-      <QuickAdd page={page} placeholder="Para este mês…" />
     </section>
   )
 }

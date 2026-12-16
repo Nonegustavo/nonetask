@@ -6,12 +6,13 @@ import { useToast } from '../../components/Toast'
 import { Button, Field, Select, TextInput, cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import { db } from '../../db/schema'
-import type { Entry } from '../../db/types'
+import type { Entry, EntryType } from '../../db/types'
 import { formatDay, shiftDay } from '../../lib/dates'
 import { monthLabel, monthOf } from '../../lib/months'
 import { useToday } from '../../lib/useToday'
-import { futureMonths, LOG_LABEL, parseQuick, quickText, type JournalPage, type QuickEntry } from './logic'
-import { entryMarks, extraSymbols, signifiersOf } from './marks'
+import { futureMonths, LOG_LABEL, quickText, type JournalPage, type QuickEntry } from './logic'
+import { entryMarks, signifiersOf } from './marks'
+import { Sign, signShape } from './Sign'
 import { RepeatField } from './RepeatField'
 import { editEntry, editSeries, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, removeFromSeries, setStatus, type SeriesScope } from './store'
 
@@ -23,32 +24,37 @@ export const canMigrate = (entry: Entry): boolean =>
 export const whereLabel = (entry: Entry): string =>
   entry.log === 'daily' && entry.date ? formatDay(entry.date) : `${LOG_LABEL[entry.log]}: ${monthLabel(entry.month ?? '')}`
 
-/** One bullet up close: change what it says, check it off, carry it on, move it in the tree, delete it. */
-export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry: Entry; onClose: () => void }) {
+/**
+ * One bullet up close: change what it says, check it off, carry it on, move it in the tree, delete it.
+ * `draft` is what it was changed to on the page, for a bullet that repeats: the sheet opens asking which
+ * of its days take the change.
+ */
+export function EntrySheet({ page, entry, draft, onClose }: { page: JournalPage; entry: Entry; draft?: QuickEntry; onClose: () => void }) {
   const settings = useSettings()
   const signifiers = signifiersOf(settings)
-  const extra = extraSymbols(signifiers)
-  // The time has a field of its own; the text field holds the kind and the words.
-  const startText = quickText({ ...entry, time: undefined, priority: undefined, inspiration: undefined, marks: undefined })
-  const [text, setText] = useState(startText)
-  const [time, setTime] = useState(entry.time ?? '')
-  const [marks, setMarks] = useState(() => entryMarks(entry))
-  const parsed = parseQuick(text, entry.type, extra)
-  const quick: QuickEntry | undefined = parsed && {
-    ...parsed,
-    time: time || parsed.time || undefined,
-    ...(() => {
-      const all = [...new Set([...marks, ...(parsed.priority ? ['*'] : []), ...(parsed.inspiration ? ['!'] : []), ...(parsed.marks ?? [])])]
-      const others = all.filter((m) => m !== '*' && m !== '!')
-      return { priority: all.includes('*') || undefined, inspiration: all.includes('!') || undefined, marks: others.length ? others : undefined }
-    })(),
-  }
+  // The kind has its own choice and the time its own field: the text holds only the words.
+  const [type, setType] = useState<EntryType>(draft?.type ?? entry.type)
+  const [text, setText] = useState(draft?.text ?? entry.text)
+  const [time, setTime] = useState(draft ? (draft.time ?? '') : (entry.time ?? ''))
+  const [marks, setMarks] = useState(() => entryMarks(draft ?? entry))
+  const words = text.trim()
+  const others = marks.filter((m) => m !== '*' && m !== '!')
+  const quick: QuickEntry | undefined = words
+    ? {
+        type,
+        text: words,
+        ...(type !== 'note' && time && { time }),
+        ...(marks.includes('*') && { priority: true }),
+        ...(marks.includes('!') && { inspiration: true }),
+        ...(others.length && { marks: others }),
+      }
+    : undefined
   const removeWithUndo = useRemoveWithUndo()
   const toast = useToast()
   // A bullet of a repeating series asks which of its days go.
   const inSeries = !!entry.seriesId || !!entry.repeat
   // Which question about the series is open: what to delete, or what to change.
-  const [asking, setAsking] = useState<'remove' | 'edit'>()
+  const [asking, setAsking] = useState<'remove' | 'edit' | undefined>(draft ? 'edit' : undefined)
   const removeSeries = (scope: SeriesScope) =>
     void removeFromSeries(entry.id, scope).then((rows) => {
       onClose()
@@ -73,7 +79,7 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
   }
 
   const act = (work: () => Promise<unknown>) => () => void work().then(onClose)
-  const kind = parsed?.type ?? entry.type
+  const kind = type
 
   return (
     <Modal open title={entry.type === 'task' ? 'Tarefa' : entry.type === 'event' ? 'Evento' : 'Nota'} onClose={onClose}>
@@ -91,10 +97,30 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
             </Field>
           )}
           <div className="min-w-0 flex-1">
-            <Field label="Texto" hint="Comece com o para evento ou - para nota.">
+            <Field label="Texto">
               <TextInput value={text} onChange={(event) => setText(event.target.value)} autoComplete="off" />
             </Field>
           </div>
+        </div>
+        <div role="radiogroup" aria-label="Tipo" className="flex gap-1.5">
+          {TYPES.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={type === value}
+              onClick={() => setType(value)}
+              className={cx(
+                'flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition',
+                type === value ? 'border-accent-ink bg-accent/15 text-ink' : 'border-line text-ink-2 hover:bg-surface-2',
+              )}
+            >
+              <span className="text-accent-ink">
+                <Sign shape={signShape(value, 'open')} className="size-5!" />
+              </span>
+              {label}
+            </button>
+          ))}
         </div>
         <div>
           <p className="mb-1.5 text-sm font-medium text-ink-2">Sinais</p>
@@ -206,6 +232,12 @@ export function EntrySheet({ page, entry, onClose }: { page: JournalPage; entry:
     </Modal>
   )
 }
+
+const TYPES: { value: EntryType; label: string }[] = [
+  { value: 'task', label: 'Tarefa' },
+  { value: 'event', label: 'Evento' },
+  { value: 'note', label: 'Nota' },
+]
 
 /** Which days of a repeating bullet a change or a deletion takes. */
 function SeriesQuestion({

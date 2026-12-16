@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { NoneTaskDB } from '../../db/schema'
-import { addEntry, editSeries, ensureRepeats, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, removeFromSeries, reorderEntry, saveReflection, setRepeat, toggleDone } from './store'
+import { addEntry, addEntryAt, editSeries, ensureRepeats, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, removeFromSeries, reorderEntry, saveReflection, setRepeat, toggleDone } from './store'
 
 let n = 0
 const newDb = () => new NoneTaskDB(`store-${++n}`)
@@ -15,6 +15,19 @@ describe('journal store', () => {
     const b = await addEntry(today, { type: 'note', text: 'B' }, undefined, db)
     expect([a.order, b.order]).toEqual([0, 1])
     expect(await db.entries.get(b.id)).toMatchObject({ log: 'daily', date: '2026-12-13', status: 'open', dirty: 1, migrationCount: 0 })
+  })
+
+  it('adds a bullet in the middle of its siblings and moves the later ones down', async () => {
+    const db = newDb()
+    const a = await addEntry(today, { type: 'task', text: 'A' }, undefined, db)
+    const b = await addEntry(today, { type: 'task', text: 'B' }, undefined, db)
+    const first = await addEntryAt(today, { type: 'note', text: 'antes' }, undefined, undefined, db)
+    const middle = await addEntryAt(today, { type: 'task', text: 'meio' }, undefined, a.id, db)
+    const under = await addEntryAt(today, { type: 'note', text: 'sob A' }, a.id, undefined, db)
+    const rows = await db.entries.toArray()
+    const order = (id: string) => rows.find((e) => e.id === id)?.order
+    expect([first.id, a.id, middle.id, b.id].map(order)).toEqual([0, 1, 2, 3])
+    expect(await db.entries.get(under.id)).toMatchObject({ parentId: a.id, order: 0, dirty: 1 })
   })
 
   it('checks and unchecks a task', async () => {

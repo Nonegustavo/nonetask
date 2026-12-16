@@ -12,7 +12,6 @@ import { useToday } from '../../lib/useToday'
 import { Bullets } from './Bullets'
 import { FitRow, SummaryItem, summaryLines } from './DaySummary'
 import type { JournalPage } from './logic'
-import { QuickAdd } from './QuickAdd'
 import { ReflectionCard } from './Reflection'
 
 const isMonth = (value: string | null): value is MonthKey => !!value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
@@ -121,8 +120,7 @@ function MonthPaper({ month, today }: { month: MonthKey; today: DayKey }) {
 
       <section aria-label="Tarefas do mês">
         <h3 className="g-line font-display font-semibold">Tarefas do mês</h3>
-        <Bullets page={page} entries={tasks} empty="" />
-        <QuickAdd key={month} page={page} placeholder="Tarefa do mês…" />
+        <Bullets page={page} entries={tasks} empty="" adder={{ placeholder: 'Tarefa do mês…' }} />
       </section>
 
       <div className="mt-(--g)">

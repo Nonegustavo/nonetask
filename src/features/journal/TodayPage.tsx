@@ -14,7 +14,6 @@ import { Bullets } from './Bullets'
 import { MonthBlock, OthersBlock } from './DayAside'
 import { DailyNoteButton } from './NoteLink'
 import type { JournalPage } from './logic'
-import { QuickAdd } from './QuickAdd'
 import { ReflectionCard } from './Reflection'
 import { ensureRepeats } from './store'
 import { WeekStrip } from './WeekStrip'
@@ -142,8 +141,7 @@ function DayPaper({ day, today, autoFocus }: { day: DayKey; today: DayKey; autoF
         <DailyNoteButton day={day} className="lg:hidden" />
       </header>
       <LinkedLines day={day} today={today} />
-      <Bullets page={page} entries={entries} empty="" />
-      <QuickAdd key={day} page={page} autoFocus={autoFocus} />
+      <Bullets page={page} entries={entries} empty="" adder={{ autoFocus }} />
       {/* Hiding what's done hides the day's reflection too: the page keeps only what's still to do. */}
       {!hideDone && (
         <div className="mt-(--g)">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../db/types'
-import { bulletSign, futureMonths, hideDoneLines, indent, isStale, migration, nextType, outdent, pageLines, parseQuick, quickText, reviewQueue, stripTypeSign } from './logic'
+import { bulletSign, futureMonths, hideDoneLines, indent, isStale, leadingSigns, migration, nextType, outdent, pageLines, parseQuick, quickText, reviewQueue, stripTypeSign, writerPlace, writerRange } from './logic'
 
 let seq = 0
 const entry = (fields: Partial<Entry> = {}): Entry => ({
@@ -97,6 +97,74 @@ describe('hideDoneLines', () => {
     const note = entry({ order: 5, type: 'note', status: 'done' })
     const lines = hideDoneLines(pageLines([done, open, doneEvent, parent, child, doneParent, doneChild, note]))
     expect(lines.map((l) => l.entry.id)).toEqual([open.id, parent.id, child.id, note.id])
+  })
+})
+
+describe('hideDoneLines under a done bullet', () => {
+  it('hides the notes and done tasks under a done task with it', () => {
+    const done = entry({ order: 0, status: 'done' })
+    const note = entry({ parentId: done.id, order: 0, type: 'note' })
+    const deeper = entry({ parentId: note.id, order: 0, type: 'note' })
+    const doneChild = entry({ parentId: done.id, order: 1, status: 'done' })
+    const open = entry({ order: 1 })
+    const lines = hideDoneLines(pageLines([done, note, deeper, doneChild, open]))
+    expect(lines.map((l) => l.entry.id)).toEqual([open.id])
+  })
+
+  it('keeps a done bullet with an open task under it, and its notes with it', () => {
+    const done = entry({ order: 0, status: 'done' })
+    const note = entry({ parentId: done.id, order: 0, type: 'note' })
+    const middle = entry({ parentId: done.id, order: 1, status: 'done' })
+    const open = entry({ parentId: middle.id, order: 0 })
+    const lines = hideDoneLines(pageLines([done, note, middle, open]))
+    expect(lines.map((l) => l.entry.id)).toEqual([done.id, note.id, middle.id, open.id])
+  })
+})
+
+describe('leadingSigns', () => {
+  it('takes the signs typed at the start, once each has its space', () => {
+    expect(leadingSigns('- ')).toEqual({ type: 'note', marks: [], rest: '' })
+    expect(leadingSigns('* o festa')).toEqual({ type: 'event', marks: ['*'], rest: 'festa' })
+    expect(leadingSigns('-')).toBeUndefined()
+    expect(leadingSigns('-5 kg')).toBeUndefined()
+    expect(leadingSigns('ontem')).toBeUndefined()
+  })
+
+  it('leaves a second sign of kind in the text, and any when the line already took one', () => {
+    expect(leadingSigns('- o pneu')).toEqual({ type: 'note', marks: [], rest: 'o pneu' })
+    expect(leadingSigns('o pneu', [], false)).toBeUndefined()
+    expect(leadingSigns('* o pneu', [], false)).toEqual({ marks: ['*'], rest: 'o pneu' })
+  })
+})
+
+describe('parseQuick without reading', () => {
+  it('can leave the signs and the time as text', () => {
+    expect(parseQuick('- o pneu', 'task', [], { signs: false })).toEqual({ type: 'task', text: '- o pneu' })
+    expect(parseQuick('14h dentista', 'event', [], { time: false })).toEqual({ type: 'event', text: '14h dentista' })
+  })
+})
+
+describe('writerPlace', () => {
+  const a = entry({ order: 0 })
+  const a1 = entry({ parentId: a.id, order: 0 })
+  const a2 = entry({ parentId: a.id, order: 1 })
+  const b = entry({ order: 1 })
+  const lines = pageLines([a, a1, a2, b])
+
+  it('hangs between one square under the line above and the depth of the line under it', () => {
+    expect(writerRange(lines, 0)).toEqual({ least: 0, most: 0 })
+    expect(writerRange(lines, 1)).toEqual({ least: 1, most: 1 })
+    expect(writerRange(lines, 3)).toEqual({ least: 0, most: 2 })
+    expect(writerRange(lines, 4)).toEqual({ least: 0, most: 1 })
+  })
+
+  it('finds the parent and the sibling it goes after', () => {
+    expect(writerPlace(lines, 0, 3)).toEqual({ depth: 0 })
+    expect(writerPlace(lines, 1, 0)).toEqual({ depth: 1, parentId: a.id })
+    expect(writerPlace(lines, 3, 1)).toEqual({ depth: 1, parentId: a.id, afterId: a2.id })
+    expect(writerPlace(lines, 3, 2)).toEqual({ depth: 2, parentId: a2.id })
+    expect(writerPlace(lines, 3, 0)).toEqual({ depth: 0, afterId: a.id })
+    expect(writerPlace(lines, 9, 0)).toEqual({ depth: 0, afterId: b.id })
   })
 })
 

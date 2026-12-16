@@ -29,6 +29,45 @@ export async function addEntry(page: JournalPage, quick: QuickEntry, parentId?: 
   })
 }
 
+/**
+ * Writes a line of rapid logging under `parentId` (or at the top), right after the sibling `afterId`
+ * (first under its parent without one): the line being written can sit anywhere on the page. The
+ * siblings after it move down one place. One transaction, so they never share a place.
+ */
+export async function addEntryAt(
+  page: JournalPage,
+  quick: QuickEntry,
+  parentId: string | undefined,
+  afterId: string | undefined,
+  database: NoneTaskDB = db,
+): Promise<Entry> {
+  const row = await database.transaction('rw', database.entries, async () => {
+    const siblings = (await alivePage(page, database)).filter((e) => (e.parentId ?? undefined) === parentId).sort(byOrder)
+    const after = afterId ? siblings.findIndex((e) => e.id === afterId) : -1
+    const now = Date.now()
+    const entry: Entry = {
+      ...quick,
+      ...placeOf(page),
+      ...(parentId && { parentId }),
+      status: 'open',
+      order: 0,
+      migrationCount: 0,
+      id: newId(),
+      updatedAt: now,
+      deleted: 0,
+      dirty: 1,
+    }
+    const ordered = [...siblings.slice(0, after + 1), entry, ...siblings.slice(after + 1)]
+    for (const [order, sibling] of ordered.entries()) {
+      if (sibling === entry) await database.entries.put({ ...entry, order })
+      else if (sibling.order !== order) await database.entries.put({ ...sibling, order, updatedAt: now, dirty: 1 })
+    }
+    return { ...entry, order: ordered.indexOf(entry) }
+  })
+  notifyLocalChange()
+  return row
+}
+
 /** Done ↔ open, for a task. */
 export const toggleDone = (id: string, database: NoneTaskDB = db) =>
   mutate(database.entries, id, (entry): Entry =>
