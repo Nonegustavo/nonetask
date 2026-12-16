@@ -93,7 +93,7 @@ window.nonetaskBack = () => {
  * The theme of the settings (light, dark or the device's), on the page. Only once they are read: before
  * that, the one index.html put there from the last time stays (no flash of the other theme).
  */
-function useTheme() {
+export function useTheme() {
   const theme = useLiveQuery(async () => (await db.settings.get(SETTINGS_ID))?.theme ?? 'system', [], null)
   useEffect(() => {
     if (theme) applyTheme(theme)

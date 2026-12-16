@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Search } from 'lucide-react'
+import { Eye, EyeOff, Leaf, Search } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { DayPager } from '../../components/DayPager'
@@ -77,6 +77,10 @@ export default function TodayPage() {
             <Search size={19} />
           </IconButton>
           {/* Done tasks and events: shown (crossed) or left off the page. */}
+          {/* Modo zen: the day's tasks alone on the screen. */}
+          <IconButton label="Modo zen" onClick={() => navigate(day === today ? '/zen' : `/zen?dia=${day}`)}>
+            <Leaf size={19} />
+          </IconButton>
           <IconButton
             label={hideDone ? 'Mostrar concluídas' : 'Ocultar concluídas'}
             aria-pressed={!!hideDone}

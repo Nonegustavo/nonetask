@@ -1,4 +1,4 @@
-import { lazy } from 'react'
+import { lazy, Suspense } from 'react'
 import { createHashRouter, Navigate, RouterProvider, useRouteError } from 'react-router'
 import { Layout } from './components/Layout'
 import { ToastProvider } from './components/Toast'
@@ -11,8 +11,19 @@ const MonthPage = lazy(() => import('./features/journal/MonthPage'))
 const FuturePage = lazy(() => import('./features/journal/FuturePage'))
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'))
 const SearchPage = lazy(() => import('./features/search/SearchPage'))
+const ZenPage = lazy(() => import('./features/zen/ZenPage'))
 
 const router = createHashRouter([
+  // Modo zen: the day's tasks alone, outside the app's frame (no menu).
+  {
+    path: '/zen',
+    element: (
+      <Suspense fallback={null}>
+        <ZenPage />
+      </Suspense>
+    ),
+    errorElement: <RouteError />,
+  },
   {
     path: '/',
     element: <Layout />,

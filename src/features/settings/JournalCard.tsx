@@ -9,7 +9,7 @@ import { QuestionsField } from './QuestionsField'
 
 /** How the journal behaves: when a task carried along too often starts to stand out, the signifiers and the reflection's questions. */
 export function JournalCard() {
-  const { staleAfter, hideDone } = useSettings()
+  const { staleAfter, hideDone, zenLinked } = useSettings()
   return (
     <Card title="Diário">
       <div className="space-y-5">
@@ -26,6 +26,12 @@ export function JournalCard() {
           <Select value={hideDone ? 'hide' : 'show'} onChange={(event) => void updateSettings(() => ({ hideDone: event.target.value === 'hide' }))}>
             <option value="show">Mostrar, com ×</option>
             <option value="hide">Ocultar</option>
+          </Select>
+        </Field>
+        <Field label="Modo zen" hint="O modo zen mostra só as tarefas do dia. Abre pela folha no alto da página do dia; para sair, toque duas vezes no vazio (ou Esc no computador).">
+          <Select value={zenLinked ? 'linked' : 'tasks'} onChange={(event) => void updateSettings(() => ({ zenLinked: event.target.value === 'linked' }))}>
+            <option value="tasks">Só as tarefas do NoneTask</option>
+            <option value="linked">Também os itens do Fit e do Cash</option>
           </Select>
         </Field>
         <Signifiers />

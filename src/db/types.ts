@@ -44,6 +44,8 @@ export interface Settings extends Synced {
   hideDone?: boolean
   /** The other apps' lines (NoneFit, NoneCash) on the day's page folded into one line (true) or shown. */
   linkedFolded?: boolean
+  /** The zen screen (only the day's tasks) shows the other apps' lines too (true), or the NoneTask tasks alone (the default). */
+  zenLinked?: boolean
   /** The app's vibrations: on or off, and how strong for each moment (see lib/vibration). */
   vibration?: VibrationSetting
 }
