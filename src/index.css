@@ -180,6 +180,14 @@
   display: none;
 }
 
+/* How open the week strip's month drawer is, 0 to 1 (WeekStrip.tsx): registered, so it animates and
+   everything in the drawer (its height, where the week goes, the other weeks fading in) moves with it. */
+@property --drawer-p {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
 /* The edges of a scroll area fade while there's more past them; the fade shrinks to nothing as the
    end comes, following the scroll (scroll-driven, no script). An area with nothing to scroll has no
    timeline, so no fade; a clipped one (overflow hidden, as the Em foco cards) fades at the bottom when

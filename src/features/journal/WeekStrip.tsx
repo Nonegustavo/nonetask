@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { SwipePager } from '../../components/SwipePager'
 import { cx } from '../../components/ui'
 import { useDayCounts } from '../../db/hooks'
@@ -81,7 +81,8 @@ function WeekRow({ first, day, today, onPick }: { first: DayKey; day: DayKey; to
 
 /**
  * One day of the strip or of the month: its number, its weekday and its dots. The same in both, so the
- * month's days are the week's days. `inWeek` tints the days of the week of the day shown, in the month.
+ * month's days are the week's days. `inWeek` tints the days of the week of the day shown, in the month,
+ * as much as the month is open; `outside` dims a day of the month before or after.
  */
 function DayCell({
   day,
@@ -89,6 +90,7 @@ function DayCell({
   today,
   count,
   inWeek,
+  outside,
   onPick,
 }: {
   day: DayKey
@@ -96,6 +98,7 @@ function DayCell({
   today: DayKey
   count: number
   inWeek?: boolean
+  outside?: boolean
   onPick: (day: DayKey) => void
 }) {
   return (
@@ -105,12 +108,12 @@ function DayCell({
       aria-current={shown ? 'date' : undefined}
       aria-label={`${formatDay(day, "EEEE, d 'de' MMMM")}${day === today ? ', hoje' : ''}${count ? `, ${count} ${count === 1 ? 'anotação' : 'anotações'}` : ''}`}
       className={cx(
-        'flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl transition lg:flex-row lg:gap-2.5',
-        shown
-          ? 'bg-accent text-on-accent'
-          : cx('text-ink hover:bg-surface-2', inWeek ? 'bg-accent/10' : 'bg-surface', day === today && 'ring-1 ring-accent/60 ring-inset'),
+        'relative isolate flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl transition lg:flex-row lg:gap-2.5',
+        shown ? 'bg-accent text-on-accent' : cx('bg-surface text-ink hover:bg-surface-2', day === today && 'ring-1 ring-accent/60 ring-inset'),
+        outside && 'opacity-40',
       )}
     >
+      {inWeek && !shown && <span aria-hidden className="pointer-events-none absolute inset-0 -z-10 rounded-xl bg-accent/10" style={{ opacity: 'var(--drawer-p)' }} />}
       <span className={cx('font-display text-xl leading-none font-bold tabular-nums lg:text-[26px]', !shown && day === today && 'text-accent-ink')}>
         {Number(day.slice(8))}
       </span>
@@ -163,46 +166,84 @@ function Arrow({ side, label, onClick, tall }: { side: -1 | 1; label: string; on
  */
 const Gutter = () => <span aria-hidden data-no-day-swipe="" className="w-7 shrink-0 lg:w-10" />
 
-/** The month's days, a row per week, laid out like the strip. */
-function MonthDays({ month, day, today, onPick }: { month: MonthKey; day: DayKey; today: DayKey; onPick: (day: DayKey) => void }) {
+/**
+ * The strip's two arrows, drawn on the week's row of the month (under the month's name, 2.5rem tall),
+ * fading as the month opens: so nothing changes the moment the month takes the week's place.
+ */
+const WeekGhost = () => (
+  <span
+    aria-hidden
+    className="pointer-events-none absolute inset-x-0 flex h-16 justify-between text-ink-2"
+    style={{ top: 'calc(var(--drawer-offset, 0px) - 2.5rem)', opacity: 'calc(1 - var(--drawer-p) * 3)' }}
+  >
+    <span className="flex w-7 items-center justify-center lg:w-10">
+      <ChevronLeft size={22} />
+    </span>
+    <span className="flex w-7 items-center justify-center lg:w-10">
+      <ChevronRight size={22} />
+    </span>
+  </span>
+)
+
+/** Only the week's own row stays as it is while the drawer moves; the rest comes in with it. */
+const FADES_IN = { opacity: 'var(--drawer-p)' } as const
+
+/**
+ * The month's days, a row per week, laid out like the strip: whole weeks, the days of the months
+ * before and after dimmed. `week` is the strip's week: its row is the one the strip turns into.
+ */
+function MonthDays({
+  month,
+  week,
+  day,
+  today,
+  onPick,
+}: {
+  month: MonthKey
+  week: DayKey | undefined
+  day: DayKey
+  today: DayKey
+  onPick: (day: DayKey) => void
+}) {
   const firstDay = dayOfMonth(month, 1)
-  const cells: (DayKey | undefined)[] = []
-  for (let key = weekStart(firstDay); key < firstDay; key = shiftDay(key, 1)) cells.push(undefined)
-  for (let key = firstDay; monthOf(key) === month; key = shiftDay(key, 1)) cells.push(key)
-  while (cells.length % 7 !== 0) cells.push(undefined)
-  const rows = Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7))
-  const counts = useDayCounts(firstDay, dayOfMonth(month, 31))
-  const week = weekStart(day)
-  const weekEnd = shiftDay(week, 6)
+  const gridStart = weekStart(firstDay)
+  const rows: DayKey[][] = []
+  for (let first = gridStart; first === gridStart || monthOf(first) === month; first = shiftDay(first, 7)) {
+    rows.push(Array.from({ length: 7 }, (_, i) => shiftDay(first, i)))
+  }
+  const counts = useDayCounts(gridStart, rows[rows.length - 1][6])
+  const dayWeek = weekStart(day)
   return (
     <div role="group" aria-label={`Calendário de ${monthLabel(month)}`} className="flex flex-col gap-1 py-1 lg:gap-2">
-      {rows.map((row, r) => (
-        <div key={r} className="flex gap-1 lg:gap-2">
-          {row.map((key, i) =>
-            key ? (
+      {rows.map((row) => {
+        const own = row[0] === week
+        return (
+          <div key={row[0]} data-drawer-week={own ? '' : undefined} className="flex gap-1 lg:gap-2" style={own ? undefined : FADES_IN}>
+            {row.map((key) => (
               <DayCell
                 key={key}
                 day={key}
                 shown={key === day}
                 today={today}
                 count={counts?.get(key) ?? 0}
-                inWeek={key >= week && key <= weekEnd}
+                inWeek={row[0] === dayWeek}
+                outside={!own && monthOf(key) !== month}
                 onPick={onPick}
               />
-            ) : (
-              <span key={`empty-${i}`} aria-hidden className="h-16 min-w-0 flex-1" />
-            ),
-          )}
-        </div>
-      ))}
+            ))}
+          </div>
+        )
+      })}
     </div>
   )
 }
 
 /**
- * The week strip and the month's drawer under it. While the drawer is open (or being pulled) the strip
- * comes above the screen's bars and the rest of the screen darkens behind it, as much as the drawer is
- * open.
+ * The week strip, which turns into its month: pulled down by the handle under it, following the finger
+ * both ways (a tap opens or closes it too), the week slides down to its own row of the month and the
+ * other weeks, and the month's name, come in around it. Closing, the month folds back into the week.
+ * While the month is open (or being pulled) the strip comes above the screen's bars and the rest of the
+ * screen darkens behind it, as much as it is open.
  */
 function MonthDrawer({
   day,
@@ -218,7 +259,7 @@ function MonthDrawer({
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
-  // Pulled or open: the strip comes over the screen's bars and the dark goes behind it.
+  // Pulled or open: the month takes the week's place, the strip comes over the screen's bars and the dark goes behind it.
   const [raised, setRaised] = useState(false)
   // The month opens on the week looked at: the day's month, or the month of a week looked at elsewhere.
   const own = week === weekStart(day) ? monthOf(day) : monthOf(shiftDay(week, 3))
@@ -227,33 +268,54 @@ function MonthDrawer({
   const month = monthView?.from === own ? monthView.month : own
   const turnMonth = (side: -1 | 1) => setMonthView({ from: own, month: shiftMonth(month, side) })
 
-  const sheet = useRef<HTMLDivElement>(null)
-  const inner = useRef<HTMLDivElement>(null)
+  const frame = useRef<HTMLDivElement>(null)
+  const weekLayer = useRef<HTMLDivElement>(null)
+  const monthLayer = useRef<HTMLDivElement>(null)
   const scrim = useRef<HTMLDivElement>(null)
-  /** How open the drawer is now, 0 to 1. */
+  /** How open the month is now, 0 to 1. */
   const progress = useRef(0)
+  /** Where it's headed: the end it last settled toward. */
+  const target = useRef<0 | 1>(0)
   /** Open or closed, as last settled (for the buzz only when it changes). */
   const isOpen = useRef(false)
+  // The handle: follows the finger down and up; a tap opens or closes.
+  const drag = useRef<{ y: number; from: number; moved: boolean; samples: { t: number; y: number }[] }>(undefined)
 
-  /** Puts the drawer (and the dark behind it) at `p` open; `ms` animates it there. */
-  const place = useCallback((p: number, ms = 0) => {
-    progress.current = p
-    const height = inner.current?.offsetHeight ?? 0
-    const transition = (property: string) => (ms > 0 ? `${property} ${ms}ms ${EASE_OUT}` : 'none')
-    if (sheet.current) {
-      sheet.current.style.transition = transition('height')
-      sheet.current.style.height = `${p * height}px`
-    }
-    if (scrim.current) {
-      scrim.current.style.transition = transition('opacity')
-      scrim.current.style.opacity = String(p)
-    }
+  /** The sizes the drawer moves between: the week's height, the month's, and how far down the week's row is in it. */
+  const measure = useCallback(() => {
+    const box = frame.current
+    const layer = monthLayer.current
+    if (!box || !layer) return
+    const row = layer.querySelector<HTMLElement>('[data-drawer-week]')
+    const offset = row ? row.getBoundingClientRect().top - layer.getBoundingClientRect().top : 0
+    box.style.setProperty('--week-h', `${weekLayer.current?.offsetHeight ?? 0}px`)
+    box.style.setProperty('--month-h', `${layer.offsetHeight}px`)
+    box.style.setProperty('--drawer-offset', `${offset}px`)
   }, [])
 
-  /** Opens (1) or closes (0) the drawer the rest of the way. */
+  /** Puts the month (and the dark behind it) at `p` open; `ms` animates it there. */
+  const place = useCallback(
+    (p: number, ms = 0) => {
+      progress.current = p
+      measure()
+      const transition = (property: string) => (ms > 0 ? `${property} ${ms}ms ${EASE_OUT}` : 'none')
+      if (frame.current) {
+        frame.current.style.transition = transition('--drawer-p')
+        frame.current.style.setProperty('--drawer-p', String(p))
+      }
+      if (scrim.current) {
+        scrim.current.style.transition = transition('opacity')
+        scrim.current.style.opacity = String(p)
+      }
+    },
+    [measure],
+  )
+
+  /** Opens (1) or closes (0) the month the rest of the way. */
   const settle = useCallback(
     (to: 0 | 1) => {
       const ms = reducedMotion() ? 0 : DRAWER_MS
+      target.current = to
       setRaised(true)
       place(to, ms)
       if ((to === 1) !== isOpen.current) feedback('swipe')
@@ -261,7 +323,7 @@ function MonthDrawer({
       setOpen(to === 1)
       if (to === 0) {
         setMonthView(undefined)
-        window.setTimeout(() => progress.current === 0 && setRaised(false), ms)
+        window.setTimeout(() => progress.current === 0 && target.current === 0 && setRaised(false), ms)
       }
     },
     [place],
@@ -275,16 +337,29 @@ function MonthDrawer({
     [onPick, settle],
   )
   const drawMonth = useCallback(
-    (key: MonthKey) => <MonthDays month={key} day={day} today={today} onPick={pickInMonth} />,
-    [day, today, pickInMonth],
+    (key: MonthKey) => <MonthDays month={key} week={key === own ? week : undefined} day={day} today={today} onPick={pickInMonth} />,
+    [own, week, day, today, pickInMonth],
   )
 
-  // A month with more or fewer weeks: the open drawer takes its new height.
+  // Another month, another week or another day: the sizes change, so the month goes on to where it was
+  // headed with the new ones (closing on a day just picked folds onto that day's week).
   useLayoutEffect(() => {
-    if (open && progress.current === 1) place(1, reducedMotion() ? 0 : 180)
-  }, [month, open, place])
+    // While the finger holds the handle, the month stays where the finger has it.
+    if (!raised || drag.current?.moved) {
+      measure()
+      return
+    }
+    place(target.current, reducedMotion() ? 0 : target.current === 1 ? 180 : DRAWER_MS)
+  }, [month, own, week, day, raised, measure, place])
 
-  // Escape (and the phone's back, through it) closes the open drawer.
+  // A window of another size lays the days out again.
+  useEffect(() => {
+    const onResize = () => place(progress.current)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [place])
+
+  // Escape (and the phone's back, through it) closes the open month.
   useEffect(() => {
     if (!open) return
     const onKey = (event: KeyboardEvent) => {
@@ -294,14 +369,17 @@ function MonthDrawer({
     return () => document.removeEventListener('keydown', onKey)
   }, [open, settle])
 
-  // The handle: follows the finger down and up; a tap opens or closes.
-  const drag = useRef<{ y: number; from: number; moved: boolean; samples: { t: number; y: number }[] }>(undefined)
   /** When a pull of the handle ended: the click the browser may send after it isn't a tap. */
   const pulledAt = useRef(0)
+  /** How far the finger goes to open the month all the way: as much as it grows. */
+  const travel = () => Math.max(1, (monthLayer.current?.offsetHeight ?? 0) - (weekLayer.current?.offsetHeight ?? 0))
+
+  /** The month's height at the moment: from the week's to the whole month's. */
+  const height = 'calc(var(--week-h) + (var(--month-h) - var(--week-h)) * var(--drawer-p))'
 
   return (
     <>
-      {/* The screen behind the strip goes dark as the drawer opens; a tap on it closes the drawer. */}
+      {/* The screen behind the strip goes dark as the month opens; a tap on it closes the month. */}
       <div
         ref={scrim}
         aria-hidden
@@ -320,20 +398,29 @@ function MonthDrawer({
         data-closes-on-back={open ? '' : undefined}
         className={cx('sticky top-[env(safe-area-inset-top)] -mx-4 -mt-2 mb-2 bg-plane px-4 pt-2 lg:-mx-10 lg:px-10', raised ? 'z-[45]' : 'z-20')}
       >
-        {children}
-        {/* Where the handle sits while the drawer is closed: the drawer hangs from here, over the page. */}
-        <div className="h-5" data-no-day-swipe="" />
-        <div className="absolute inset-x-0 top-[calc(100%-1.25rem)] bg-plane px-4 lg:px-10">
-          <div ref={sheet} style={{ height: 0 }} className="flex flex-col justify-end overflow-hidden">
-            <div ref={inner} inert={!open} className="pt-1">
-              <div className="flex gap-1 lg:gap-2" data-no-day-swipe="">
+        <div ref={frame} className="relative" style={{ '--week-h': '4rem' } as CSSProperties}>
+          {/* The week itself; while the month is out, its row of the month stands in its place. */}
+          <div ref={weekLayer} inert={raised} className={cx(raised && 'invisible')}>
+            {children}
+          </div>
+          {/* Where the handle sits while the month is closed: the month grows from here, over the page. */}
+          <div className="h-5" data-no-day-swipe="" />
+          <div
+            inert={!open}
+            aria-hidden={!raised}
+            className={cx('absolute -inset-x-4 top-0 overflow-hidden bg-plane px-4 lg:-inset-x-10 lg:px-10', !raised && 'invisible')}
+            style={{ height }}
+          >
+            {/* The whole month, slid up so the week's row is where the week was, then down into place. */}
+            <div ref={monthLayer} style={{ transform: 'translateY(calc(var(--drawer-offset, 0px) * (var(--drawer-p) - 1)))' }}>
+              <div className="flex gap-1 lg:gap-2" data-no-day-swipe="" style={FADES_IN}>
                 <Arrow side={-1} label="Mês anterior" onClick={() => turnMonth(-1)} />
                 <p aria-live="polite" className="flex h-10 min-w-0 flex-1 items-center justify-center font-display text-base font-semibold">
                   <span className="first-letter:uppercase">{monthLabel(month)}</span>
                 </p>
                 <Arrow side={1} label="Próximo mês" onClick={() => turnMonth(1)} />
               </div>
-              <div className="flex gap-1 lg:gap-2">
+              <div className="relative flex gap-1 lg:gap-2">
                 <Gutter />
                 <div className="-my-1 min-w-0 flex-1 overflow-hidden py-1">
                   <SwipePager
@@ -347,6 +434,8 @@ function MonthDrawer({
                   </SwipePager>
                 </div>
                 <Gutter />
+                {/* The strip's arrows, on the week's row, fading as the month opens. */}
+                {month === own && <WeekGhost />}
               </div>
             </div>
           </div>
@@ -356,6 +445,7 @@ function MonthDrawer({
             aria-expanded={open}
             title={open ? 'Fechar o mês' : 'Abrir o mês'}
             data-no-day-swipe=""
+            style={{ top: height }}
             onPointerDown={(event) => {
               drag.current = { y: event.clientY, from: progress.current, moved: false, samples: [] }
               event.currentTarget.setPointerCapture?.(event.pointerId)
@@ -369,8 +459,7 @@ function MonthDrawer({
                 now.moved = true
                 setRaised(true)
               }
-              const height = inner.current?.offsetHeight || 1
-              place(Math.min(1, Math.max(0, now.from + dy / height)))
+              place(Math.min(1, Math.max(0, now.from + dy / travel())))
               now.samples.push({ t: event.timeStamp, y: event.clientY })
               if (now.samples.length > 8) now.samples.shift()
             }}
@@ -395,7 +484,7 @@ function MonthDrawer({
               if (event.timeStamp - pulledAt.current < 400) return
               settle(open ? 0 : 1)
             }}
-            className="group flex h-5 w-full touch-none items-center justify-center"
+            className="group absolute -inset-x-4 flex h-5 touch-none items-center justify-center bg-plane lg:-inset-x-10"
           >
             <span className={cx('h-1 w-10 rounded-full transition group-hover:bg-ink-2', open ? 'bg-accent' : 'bg-line')} />
           </button>
