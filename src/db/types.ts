@@ -1,5 +1,6 @@
 import type { VibrationSetting } from '../lib/vibration'
 import type { DayKey } from '../lib/dates'
+import type { DotSetting } from '../lib/dots'
 import type { HolidaySettings } from '../lib/holidays'
 
 export type { DayKey }
@@ -48,6 +49,8 @@ export interface Settings extends Synced {
   zenLinked?: boolean
   /** The app's vibrations: on or off, and how strong for each moment (see lib/vibration). */
   vibration?: VibrationSetting
+  /** The page's dots: how thick and how strong (see lib/dots); left out, as they always were. */
+  dots?: DotSetting
 }
 
 export interface ReminderSetting {
@@ -104,10 +107,10 @@ export interface SeriesLook {
 export type EntryType = 'task' | 'event' | 'note'
 
 /**
- * Where a bullet lives: a day's page (`date`), a month's task list (`month`), or the future log, the
- * months ahead (`month` too).
+ * Where a bullet lives: a day's page (`date`), a month's task list (`month`), the future log, the
+ * months ahead (`month` too), or a collection, a page about one subject (`collection`).
  */
-export type EntryLog = 'daily' | 'monthly' | 'future'
+export type EntryLog = 'daily' | 'monthly' | 'future' | 'collection'
 
 /**
  * What became of a task: still open (•), done (×), migrated to another page (>), scheduled to a month
@@ -130,6 +133,8 @@ export interface Entry extends Synced {
   date?: DayKey
   /** The month of a monthly or future bullet. */
   month?: MonthKey
+  /** The collection of a collection's bullet (its id). */
+  collection?: string
   status: EntryStatus
   /** The * sign: it matters. */
   priority?: boolean
@@ -157,6 +162,16 @@ export interface Entry extends Synced {
   repeat?: Repeat
   /** On a copy of a repeating bullet: the id of the series' first bullet. */
   seriesId?: string
+}
+
+/**
+ * A collection: a page about one subject (a project, a reading list), kept apart from the days and the
+ * months, as the Bullet Journal does. Its bullets are entries with `log: 'collection'`.
+ */
+export interface Collection extends Synced {
+  title: string
+  /** Position in the index. */
+  order: number
 }
 
 /** What was written in the review of a day or of a month: id is `day:AAAA-MM-DD` or `month:AAAA-MM`. */

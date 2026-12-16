@@ -11,10 +11,11 @@ export type SearchFilter = 'all' | 'open'
 
 export type SearchHit = { kind: 'entry'; entry: Entry; when: string } | { kind: 'reflection'; reflection: Reflection; when: string }
 
-/** Where a hit leads: its day's page, its month's, or the future log. */
+/** Where a hit leads: its day's page, its month's, the future log, or its collection. */
 export function hitLink(hit: SearchHit, today: string): string {
   const item = hit.kind === 'entry' ? hit.entry : hit.reflection
   if (hit.kind === 'entry' && hit.entry.log === 'future') return '/futuro'
+  if (hit.kind === 'entry' && hit.entry.log === 'collection') return `/colecoes/${hit.entry.collection ?? ''}`
   if (item.date) return item.date === today ? '/' : `/?dia=${item.date}`
   return `/mes?mes=${item.month ?? ''}`
 }

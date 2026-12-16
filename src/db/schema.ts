@@ -1,10 +1,10 @@
 import Dexie, { type Table } from 'dexie'
 import type { LinkedApp, MirrorRow } from '../features/linked/items'
 import type { RemoteRecord } from '../sync/engine'
-import type { Entry, Reflection, Settings, Synced } from './types'
+import type { Collection, Entry, Reflection, Settings, Synced } from './types'
 
 /** Tables mirrored to the server. Each name doubles as the remote `collection`. */
-export const SYNCED_TABLES = ['settings', 'entries', 'reflections'] as const
+export const SYNCED_TABLES = ['settings', 'entries', 'reflections', 'collections'] as const
 
 export type SyncedTableName = (typeof SYNCED_TABLES)[number]
 
@@ -50,6 +50,7 @@ export class NoneTaskDB extends Dexie {
   settings!: Table<Settings, string>
   entries!: Table<Entry, string>
   reflections!: Table<Reflection, string>
+  collections!: Table<Collection, string>
   meta!: Table<MetaRow, string>
   /** What this device keeps of NoneFit's and NoneCash's rows for the day's page (not synced as this app's own). */
   mirror!: Table<MirrorRow, string>
@@ -70,6 +71,13 @@ export class NoneTaskDB extends Dexie {
       mirror: 'key, [app+collection]',
       outbox: 'key',
     })
+    // Collections: their own synced table, and their bullets found by the collection.
+    this.version(3)
+      .stores({
+        entries: 'id, date, month, log, status, dirty, collection',
+        collections: 'id, dirty',
+      })
+      .upgrade((tx) => tx.table('meta').delete(PULL_CURSOR))
     // Runs instead of the upgrades when the database is created from scratch.
     this.on('populate', (tx) => {
       tx.table('settings').add({ id: SETTINGS_ID, ...DEFAULT_SETTINGS, ...seedMeta })

@@ -61,7 +61,7 @@ export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
         onClick={() => void updateSettings((now) => ({ linkedFolded: !now.linkedFolded }))}
         className="g-line flex w-full items-center text-left text-sm text-ink-2 hover:text-ink"
       >
-        <span className="g-cell">
+        <span className="g-cell flex items-center justify-center">
           <Chevron size={16} aria-hidden />
         </span>
         <span className="bg-paper pr-1.5">

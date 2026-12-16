@@ -7,7 +7,7 @@ import type { Entry } from '../../db/types'
 import { feedback } from '../../lib/haptics'
 import { EntrySheet } from './EntrySheet'
 import { LineEditor, type LineMoves } from './LineEditor'
-import { byOrder, hideDoneLines, indent, isStale, pageLines, quickText, writerPlace, writerRange, type JournalPage, type Line, type QuickEntry } from './logic'
+import { byOrder, hideDoneLines, indent, isStale, pageKey, pageLines, quickText, writerPlace, writerRange, type JournalPage, type Line, type QuickEntry } from './logic'
 import { entryMarks } from './marks'
 import { MarkCell, MarkPicker } from './MarkControls'
 import { NoteLink } from './NoteLink'
@@ -31,7 +31,6 @@ interface Writer {
   depth: number
 }
 
-const pageKey = (page: JournalPage) => (page.log === 'daily' ? `d:${page.date}` : `m:${page.month}`)
 
 /**
  * A page's bullets, each under its parent, one row of the grid per line: the signifiers (* !) sit in

@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { isOn, reviewQueue, type JournalPage, type ReviewItem } from '../features/journal/logic'
+import { isOn, pageKey, reviewQueue, type JournalPage, type ReviewItem } from '../features/journal/logic'
 import { useToday } from '../lib/useToday'
+import { pageRows } from './pages'
 import { DEFAULT_SETTINGS, SETTINGS_ID, db } from './schema'
 import type { Entry, Reflection, Settings } from './types'
 
@@ -11,15 +12,12 @@ export function useSettings(): Settings {
   return useLiveQuery(() => db.settings.get(SETTINGS_ID), []) ?? fallbackSettings
 }
 
-const pageKey = (page: JournalPage) => (page.log === 'daily' ? `d:${page.date}` : `${page.log}:${page.month}`)
-
 /** The bullets of one page (not deleted); undefined while loading. */
 export function usePage(page: JournalPage): Entry[] | undefined {
   const key = pageKey(page)
   return useLiveQuery(
     async () => {
-      const rows = page.log === 'daily' ? await db.entries.where('date').equals(page.date).toArray() : await db.entries.where('month').equals(page.month).toArray()
-      return rows.filter((e) => isOn(e, page))
+      return (await pageRows(page)).filter((e) => isOn(e, page))
     },
     // The page is identified by its key: a new object for the same page doesn't read again.
     // eslint-disable-next-line react-hooks/exhaustive-deps

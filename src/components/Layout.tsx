@@ -1,9 +1,10 @@
-import { CalendarDays, CalendarRange, NotebookPen, RotateCcw, Search, Settings, type LucideIcon } from 'lucide-react'
+import { CalendarDays, CalendarRange, Library, NotebookPen, RotateCcw, Search, Settings, type LucideIcon } from 'lucide-react'
 import { Suspense, useEffect } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useReviewCount } from '../db/hooks'
 import { db, SETTINGS_ID } from '../db/schema'
+import { applyDots } from '../lib/dots'
 import { applyTheme } from '../lib/theme'
 import { SyncLine } from '../features/settings/SyncLine'
 import { AppIcon, appName, type FamilyApp } from './AppIcon'
@@ -30,6 +31,7 @@ const DESK: Section[] = [
   SECTIONS[0],
   SECTIONS[2],
   SECTIONS[3],
+  { to: '/colecoes', label: 'Coleções', icon: Library, tone: 'today' },
   SECTIONS[1],
   { to: '/busca', label: 'Busca', icon: Search, tone: 'today' },
 ]
@@ -83,8 +85,8 @@ declare global {
 }
 
 window.nonetaskBack = () => {
-  if (!document.querySelector('[role="dialog"]')) return 'none'
-  // The sheets close on Escape, the innermost first.
+  // The sheets (and the week's month drawer) close on Escape, the innermost first.
+  if (!document.querySelector('[role="dialog"], [data-closes-on-back]')) return 'none'
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
   return 'handled'
 }
@@ -98,6 +100,11 @@ export function useTheme() {
   useEffect(() => {
     if (theme) applyTheme(theme)
   }, [theme])
+  // The page's dots as chosen in Ajustes > Aparência.
+  const dots = useLiveQuery(async () => JSON.stringify((await db.settings.get(SETTINGS_ID))?.dots ?? {}), [], null)
+  useEffect(() => {
+    if (dots !== null) applyDots(JSON.parse(dots))
+  }, [dots])
 }
 
 export function Layout() {

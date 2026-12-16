@@ -1,4 +1,5 @@
 import { notifyLocalChange } from '../../db/events'
+import { pageRows } from '../../db/pages'
 import { mutate, save } from '../../db/repo'
 import { db, type NoneTaskDB } from '../../db/schema'
 import type { DayKey, Entry, EntryStatus, Reflection, Repeat } from '../../db/types'
@@ -10,11 +11,7 @@ import { holidaySettings, setHolidaySettings } from '../../lib/holidays'
 import { SETTINGS_ID } from '../../db/schema'
 import { shiftDay } from '../../lib/dates'
 
-const alivePage = async (page: JournalPage, database: NoneTaskDB) =>
-  (page.log === 'daily'
-    ? await database.entries.where('date').equals(page.date).toArray()
-    : await database.entries.where('month').equals(page.month).toArray()
-  ).filter((e) => isOn(e, page))
+const alivePage = async (page: JournalPage, database: NoneTaskDB) => (await pageRows(page, database)).filter((e) => isOn(e, page))
 
 /** Writes a line of rapid logging at the end of a page (or under `parentId`). */
 export async function addEntry(page: JournalPage, quick: QuickEntry, parentId?: string, database: NoneTaskDB = db): Promise<Entry> {

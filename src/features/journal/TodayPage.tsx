@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Leaf, Search } from 'lucide-react'
+import { Eye, EyeOff, Leaf, Library, Search } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { DayPager } from '../../components/DayPager'
@@ -7,12 +7,11 @@ import { IconButton, Page } from '../../components/ui'
 import { usePage, useSettings } from '../../db/hooks'
 import { updateSettings } from '../../db/settings'
 import { holidayOn, holidaySettings } from '../../lib/holidays'
-import { formatDay, relativeDay, weekRange, type DayKey } from '../../lib/dates'
+import { formatDay, relativeDay, shiftDay, type DayKey } from '../../lib/dates'
 import { useToday } from '../../lib/useToday'
 import { LinkedLines } from '../linked/LinkedLines'
 import { Bullets } from './Bullets'
 import { MonthBlock, OthersBlock } from './DayAside'
-import { DailyNoteButton } from './NoteLink'
 import type { JournalPage } from './logic'
 import { ReflectionCard } from './Reflection'
 import { ensureRepeats } from './store'
@@ -66,14 +65,17 @@ export default function TodayPage() {
 
   return (
     <Page
-      title={day === today ? 'Hoje' : relativeDay(day, today)}
-      subtitle={weekRange(day)}
+      title={day === today ? 'Hoje' : day === shiftDay(today, 1) ? 'Amanhã' : relativeDay(day, today)}
       tone="today"
       wide
       actions={
         <>
           <IconButton label="Procurar" onClick={() => navigate('/busca')}>
             <Search size={19} />
+          </IconButton>
+          {/* The collections (pages by subject): the computer has them in its menu. */}
+          <IconButton label="Coleções" className="lg:hidden" onClick={() => navigate('/colecoes')}>
+            <Library size={19} />
           </IconButton>
           {/* Done tasks and events: shown (crossed) or left off the page. */}
           {/* Modo zen: the day's tasks alone on the screen. */}
@@ -138,7 +140,6 @@ function DayPaper({ day, today, autoFocus }: { day: DayKey; today: DayKey; autoF
             {holiday && <span className="text-app-note"> · feriado: {holiday.name}</span>}
           </p>
         </div>
-        <DailyNoteButton day={day} className="lg:hidden" />
       </header>
       <LinkedLines day={day} today={today} />
       <Bullets page={page} entries={entries} empty="" adder={{ autoFocus }} />

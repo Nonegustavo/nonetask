@@ -2,11 +2,16 @@ import type { DayKey, Entry, EntryLog, EntryStatus, EntryType, MonthKey } from '
 import { monthOf, shiftMonth } from '../../lib/months'
 import { firstGrapheme } from './marks'
 
-/** A page of the journal: one day, one month's task list, or one month of the future log. */
+/** A page of the journal: one day, one month's task list, one month of the future log, or a collection. */
 export type JournalPage =
   | { log: 'daily'; date: DayKey }
   | { log: 'monthly'; month: MonthKey }
   | { log: 'future'; month: MonthKey }
+  | { log: 'collection'; collection: string }
+
+/** A page told apart from every other one, for keys and caches. */
+export const pageKey = (page: JournalPage): string =>
+  page.log === 'daily' ? `d:${page.date}` : page.log === 'collection' ? `c:${page.collection}` : `m:${page.month}`
 
 /** What one line of rapid logging says. */
 export interface QuickEntry {
@@ -152,12 +157,15 @@ export function bulletSign(entry: Pick<Entry, 'type' | 'status'>): string {
 export function isOn(entry: Entry, page: JournalPage): boolean {
   if (entry.deleted) return false
   if (page.log === 'daily') return entry.log === 'daily' && entry.date === page.date
+  if (page.log === 'collection') return entry.log === 'collection' && entry.collection === page.collection
   return (entry.log === 'monthly' || entry.log === 'future') && entry.month === page.month
 }
 
 /** Where a new bullet on a page is stored: a month ahead is that month's own list. */
-export function placeOf(page: JournalPage): Pick<Entry, 'log' | 'date' | 'month'> {
-  return page.log === 'daily' ? { log: 'daily', date: page.date } : { log: 'monthly', month: page.month }
+export function placeOf(page: JournalPage): Pick<Entry, 'log' | 'date' | 'month' | 'collection'> {
+  if (page.log === 'daily') return { log: 'daily', date: page.date }
+  if (page.log === 'collection') return { log: 'collection', collection: page.collection }
+  return { log: 'monthly', month: page.month }
 }
 
 /** A bullet in the order a page shows it, with how deep it hangs. */
@@ -373,7 +381,7 @@ export const futureMonths = (month: MonthKey, count = 12): MonthKey[] =>
   Array.from({ length: count }, (_, i) => shiftMonth(month, i + 1))
 
 /** The log a page belongs to, in Portuguese, for a line like "veio do mês". */
-export const LOG_LABEL: Record<EntryLog, string> = { daily: 'dia', monthly: 'mês', future: 'futuro' }
+export const LOG_LABEL: Record<EntryLog, string> = { daily: 'dia', monthly: 'mês', future: 'futuro', collection: 'coleção' }
 
 /** A bullet written back as a line of rapid logging, for editing it ("* o 14:30 Dentista"). */
 export function quickText(entry: Pick<Entry, 'type' | 'text' | 'priority' | 'inspiration' | 'marks' | 'time'>): string {

@@ -22,7 +22,11 @@ export const canMigrate = (entry: Entry): boolean =>
 
 /** Where a bullet sits, in words: "segunda, 14 de dezembro", "dezembro de 2026". */
 export const whereLabel = (entry: Entry): string =>
-  entry.log === 'daily' && entry.date ? formatDay(entry.date) : `${LOG_LABEL[entry.log]}: ${monthLabel(entry.month ?? '')}`
+  entry.log === 'daily' && entry.date
+    ? formatDay(entry.date)
+    : entry.log === 'collection'
+      ? 'Numa coleção'
+      : `${LOG_LABEL[entry.log]}: ${monthLabel(entry.month ?? '')}`
 
 /**
  * One bullet up close: change what it says, check it off, carry it on, move it in the tree, delete it.

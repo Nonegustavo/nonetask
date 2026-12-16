@@ -8,7 +8,6 @@ import { holidayOn, holidaySettings } from '../../lib/holidays'
 import type { MonthKey } from '../../db/types'
 import { dayOfMonth, monthLabel, monthOf, shiftMonth } from '../../lib/months'
 import { useLinked } from '../linked/LinkedLines'
-import { openDailyNote } from './NoteLink'
 
 const WEEKDAYS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
 
@@ -85,11 +84,12 @@ export function MonthBlock({ day, today, onPick }: { day: DayKey; today: DayKey;
 
 /**
  * What the other apps bring for the day, beside the page on the computer: the workouts and habits of
- * NoneFit, the bills of NoneCash, and the day's note in NoneNote. The page has them as bullets too,
+ * NoneFit and the bills of NoneCash. The page has them as bullets too,
  * to check off; this is the list at a glance.
  */
 export function OthersBlock({ day, today }: { day: DayKey; today: DayKey }) {
   const items = useLinked(day, today) ?? []
+  if (items.length === 0) return null
   return (
     <section aria-label="Dos outros apps" className="rounded-xl bg-surface p-5">
       <BlockLabel as="h2" className="h-6">
@@ -108,18 +108,6 @@ export function OthersBlock({ day, today }: { day: DayKey; today: DayKey }) {
             </li>
           )
         })}
-        <li className="flex h-9 items-center gap-2.5 text-sm">
-          <AppIcon app="note" size={18} />
-          <span className="min-w-0 flex-1 truncate">Nota do dia</span>
-          <button
-            type="button"
-            onClick={() => openDailyNote(day)}
-            aria-label="Abrir a nota do dia no NoneNote"
-            className="shrink-0 rounded-md px-1 text-ink-2 hover:bg-surface-2 hover:text-ink"
-          >
-            abrir
-          </button>
-        </li>
       </ul>
     </section>
   )

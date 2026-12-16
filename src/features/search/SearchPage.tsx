@@ -81,5 +81,6 @@ function where(hit: SearchHit, today: string): string {
   const { log, date, month } = hit.entry
   if (log === 'future') return `Registro futuro · ${monthLabel(month ?? '')}`
   if (log === 'monthly') return `Mês · ${monthLabel(month ?? '')}`
+  if (log === 'collection') return 'Coleção'
   return date === today ? 'Hoje' : formatDay(date ?? today, "EEE, d 'de' MMMM 'de' yyyy")
 }

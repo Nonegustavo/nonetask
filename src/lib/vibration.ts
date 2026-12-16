@@ -6,7 +6,16 @@
 /** The moments that vibrate under the finger. */
 export type VibrationEvent = 'done' | 'add' | 'type' | 'swipe' | 'hold' | 'marks' | 'linked'
 
-export type VibrationLevel = 'off' | 'light' | 'medium' | 'strong'
+/**
+ * From none to strong. The four `soft` ones, below light, are only a short pulse at the phone's own
+ * strength (the shorter, the fainter); light, medium and strong are the plugin's impacts.
+ */
+export type VibrationLevel = 'off' | 'soft1' | 'soft2' | 'soft3' | 'soft4' | 'light' | 'medium' | 'strong'
+
+/** How long each pulse below light lasts, in milliseconds: some phones don't move at all for the shortest. */
+export const SOFT_PULSE_MS = { soft1: 2, soft2: 4, soft3: 7, soft4: 11 } as const satisfies Partial<Record<VibrationLevel, number>>
+
+export const isSoft = (level: VibrationLevel): level is keyof typeof SOFT_PULSE_MS => level in SOFT_PULSE_MS
 
 export interface VibrationSetting {
   /** Off: nothing vibrates in the app (the reminders follow `reminders`). */
@@ -28,12 +37,23 @@ export const VIBRATION_EVENTS: readonly { event: VibrationEvent; label: string; 
   { event: 'linked', label: 'Hábitos e contas', hint: 'Marcar um hábito do NoneFit ou uma conta do NoneCash na página do dia.' },
 ]
 
+/** The levels from none to strong, in the order the settings' slider runs. */
 export const VIBRATION_LEVELS: readonly { value: VibrationLevel; label: string }[] = [
   { value: 'off', label: 'Não' },
+  { value: 'soft1', label: 'Sutil 1' },
+  { value: 'soft2', label: 'Sutil 2' },
+  { value: 'soft3', label: 'Sutil 3' },
+  { value: 'soft4', label: 'Sutil 4' },
   { value: 'light', label: 'Leve' },
   { value: 'medium', label: 'Média' },
   { value: 'strong', label: 'Forte' },
 ]
+
+/** A level's place on the slider (an unknown one, from a newer version, counts as light). */
+export function levelIndex(level: VibrationLevel | undefined): number {
+  const index = VIBRATION_LEVELS.findIndex((option) => option.value === level)
+  return index < 0 ? VIBRATION_LEVELS.findIndex((option) => option.value === 'light') : index
+}
 
 /** The setting with its defaults: on, every moment light, reminders vibrating. */
 export const vibrationSetting = (stored: VibrationSetting | undefined): Required<VibrationSetting> => ({

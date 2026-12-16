@@ -265,7 +265,12 @@ body {
   padding: var(--g);
   border-radius: 12px;
   background-color: var(--paper);
-  background-image: radial-gradient(circle, var(--dot) 1.3px, transparent 1.9px);
+  /* Ajustes > Aparência can make them thicker or thinner (--dot-r) and stronger or fainter (--dot-color). */
+  background-image: radial-gradient(
+    circle,
+    var(--dot-color, var(--dot)) var(--dot-r, 1.3px),
+    transparent calc(var(--dot-r, 1.3px) + 0.6px)
+  );
   background-size: var(--g) var(--g);
   /* The gradient draws its dot in the middle of each square: half a square back puts it on the corner. */
   background-position: calc(var(--g) / -2) calc(var(--g) / -2);

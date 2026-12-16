@@ -1,4 +1,5 @@
-import { Card, Field, Segmented, Switch } from '../../components/ui'
+import { StopSlider } from '../../components/Slider'
+import { Card, Field, Switch } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import { updateSettings } from '../../db/settings'
 import { vibrateAt } from '../../lib/haptics'
@@ -50,20 +51,24 @@ export function VibrationCard() {
         </div>
         {setting.on && (
           <>
+            <p className="text-xs text-muted">
+              Deslize para escolher; cada parada dá uma amostra. Sutil 1 a 4 são toques curtos, mais fracos que o Leve; em alguns celulares os
+              mais curtos não chegam a vibrar.
+            </p>
             <Field label="Todos" hint="Muda a intensidade de todos os momentos de uma vez." group>
-              <Segmented
+              <StopSlider
                 label="Intensidade de todos"
                 value={all ?? MIXED}
-                options={[...VIBRATION_LEVELS]}
+                stops={VIBRATION_LEVELS}
                 onChange={(level) => pick(level, (now) => withAllLevels(now, level))}
               />
             </Field>
             {VIBRATION_EVENTS.map(({ event, label, hint }) => (
               <Field key={event} label={label} hint={hint} group>
-                <Segmented
+                <StopSlider
                   label={label}
                   value={levelFor(settings.vibration, event)}
-                  options={[...VIBRATION_LEVELS]}
+                  stops={VIBRATION_LEVELS}
                   onChange={(level) => pick(level, (now) => withLevel(now, event, level))}
                 />
               </Field>

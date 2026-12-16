@@ -1,10 +1,10 @@
 import { Capacitor } from '@capacitor/core'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
-import { levelFor, type VibrationEvent, type VibrationLevel, type VibrationSetting } from './vibration'
+import { isSoft, levelFor, SOFT_PULSE_MS, type VibrationEvent, type VibrationLevel, type VibrationSetting } from './vibration'
 
 const native = () => Capacitor.isNativePlatform()
 
-const STYLE: Record<Exclude<VibrationLevel, 'off'>, ImpactStyle> = {
+const STYLE: Record<'light' | 'medium' | 'strong', ImpactStyle> = {
   light: ImpactStyle.Light,
   medium: ImpactStyle.Medium,
   strong: ImpactStyle.Heavy,
@@ -20,7 +20,9 @@ export function setVibrationSetting(setting: VibrationSetting | undefined): void
 /** A tap of the given strength under the finger (Android app only). */
 export function vibrateAt(level: VibrationLevel): void {
   if (level === 'off' || !native()) return
-  void Haptics.impact({ style: STYLE[level] }).catch(() => undefined)
+  // Below light: a pulse of a few milliseconds at the phone's own strength (the plugin can't lower the strength).
+  if (isSoft(level)) void Haptics.vibrate({ duration: SOFT_PULSE_MS[level] }).catch(() => undefined)
+  else if (level in STYLE) void Haptics.impact({ style: STYLE[level as keyof typeof STYLE] }).catch(() => undefined)
 }
 
 /** The tap for a moment in the app, as strong as Ajustes says (or none). */
