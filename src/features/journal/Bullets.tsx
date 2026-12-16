@@ -157,6 +157,7 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
                 depth={depth}
                 stale={isStale(entry, staleAfter)}
                 onEdit={() => setEditing(entry.id)}
+                onDetails={() => setSheet({ id: entry.id })}
                 onMark={() => setMarking(entry.id)}
                 onHold={(event) => start(event, entry, depth)}
                 lifted={dragging?.id === entry.id ? dragging : undefined}
@@ -187,6 +188,7 @@ function BulletRow({
   depth,
   stale,
   onEdit,
+  onDetails,
   onMark,
   onHold,
   lifted,
@@ -195,6 +197,7 @@ function BulletRow({
   depth: number
   stale: boolean
   onEdit: () => void
+  onDetails: () => void
   onMark: () => void
   onHold: (event: PointerEvent<HTMLLIElement>) => void
   lifted?: Dragging
@@ -205,11 +208,23 @@ function BulletRow({
   const checkable = entry.type !== 'note' && (entry.status === 'open' || entry.status === 'done')
   const sign = <Sign shape={signShape(entry.type, entry.status)} />
   const { row, content } = useGridSnap<HTMLLIElement, HTMLButtonElement>()
+  // The kind of the last press on the line: a finger's long press also makes a context menu.
+  const pressedWith = useRef('')
   return (
     <li
       ref={row}
       data-entry-id={entry.id}
-      onPointerDown={onHold}
+      onPointerDown={(event) => {
+        pressedWith.current = event.pointerType
+        onHold(event)
+      }}
+      // The computer's right click opens the detailed editing (the phone holds the line instead).
+      onContextMenu={(event) => {
+        const kind = (event.nativeEvent as globalThis.PointerEvent).pointerType || pressedWith.current
+        if (kind === 'touch' || kind === 'pen') return
+        event.preventDefault()
+        onDetails()
+      }}
       className={cx(
         'g-line relative flex items-start select-none [-webkit-touch-callout:none]',
         lifted && 'z-10 rounded-md bg-surface-2 shadow-lg shadow-black/40 ring-1 light:shadow-black/10 ring-line',
