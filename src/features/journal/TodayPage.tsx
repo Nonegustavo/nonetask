@@ -1,4 +1,3 @@
-import { getWeek } from 'date-fns'
 import { Eye, EyeOff, Search } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
@@ -8,7 +7,7 @@ import { IconButton, Page } from '../../components/ui'
 import { usePage, useSettings } from '../../db/hooks'
 import { updateSettings } from '../../db/settings'
 import { holidayOn, holidaySettings } from '../../lib/holidays'
-import { formatDay, parseDay, relativeDay, WEEK_STARTS_ON, type DayKey } from '../../lib/dates'
+import { formatDay, relativeDay, weekRange, type DayKey } from '../../lib/dates'
 import { useToday } from '../../lib/useToday'
 import { LinkedLines } from '../linked/LinkedLines'
 import { Bullets } from './Bullets'
@@ -69,7 +68,7 @@ export default function TodayPage() {
   return (
     <Page
       title={day === today ? 'Hoje' : relativeDay(day, today)}
-      subtitle={`Semana ${getWeek(parseDay(day), { weekStartsOn: WEEK_STARTS_ON })}`}
+      subtitle={weekRange(day)}
       tone="today"
       wide
       actions={

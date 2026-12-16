@@ -11,19 +11,21 @@ export const WEEKDAY_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] 
 /**
  * The week of the day shown, at the top of the day's page: each day with its number and a little dot
  * for each bullet on it (up to five). The day shown is on the orange; tapping another day turns to it.
- * It stays at the top of the screen while the page scrolls under it (below the phone's status bar, with
- * the background filling the bar's height above it).
+ * It stays at the top of the screen while the page scrolls under it, below the phone's status bar: a strip
+ * of the background stays under the status bar, so the page doesn't show through it. (Not a piece hanging
+ * above the week strip: that covered the screen's title, "Hoje" and the week, before any scrolling.)
  */
 export function WeekStrip({ day, today, onPick }: { day: DayKey; today: DayKey; onPick: (day: DayKey) => void }) {
   const first = weekStart(day)
   const days = Array.from({ length: 7 }, (_, i) => shiftDay(first, i))
   const counts = useDayCounts(days[0], days[6])
   return (
-    <nav
+    <>
+      <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-20 h-[env(safe-area-inset-top)] bg-plane" />
+      <nav
       aria-label="Semana"
       className={cx(
         'sticky top-[env(safe-area-inset-top)] z-20 -mx-4 -mt-2 mb-2 flex gap-1 bg-plane px-4 py-2 lg:-mx-10 lg:gap-2 lg:px-10',
-        "before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top)] before:bg-plane before:content-['']",
       )}
     >
       {days.map((key) => {
@@ -64,5 +66,6 @@ export function WeekStrip({ day, today, onPick }: { day: DayKey; today: DayKey; 
         )
       })}
     </nav>
+    </>
   )
 }

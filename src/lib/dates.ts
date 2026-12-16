@@ -38,6 +38,17 @@ export const WEEK_STARTS_ON = 0
 /** The Sunday that starts the week of a day. */
 export const weekStart = (key: DayKey): DayKey => dayKey(startOfWeek(parseDay(key), { weekStartsOn: WEEK_STARTS_ON }))
 
+/** The days of a day's week, first to last: "13 a 19 de dez", or "28 de dez a 3 de jan" across months. */
+export function weekRange(key: DayKey): string {
+  const first = weekStart(key)
+  const last = shiftDay(first, 6)
+  const day = (k: DayKey) => Number(k.slice(8))
+  const month = (k: DayKey) => formatDay(k, 'MMM')
+  return first.slice(0, 7) === last.slice(0, 7)
+    ? `${day(first)} a ${day(last)} de ${month(last)}`
+    : `${day(first)} de ${month(first)} a ${day(last)} de ${month(last)}`
+}
+
 /** Combines a day key and an "HH:mm" string into a local timestamp. */
 export function dayTime(key: DayKey, time: string): number {
   const [hours, minutes] = time.split(':').map(Number)
