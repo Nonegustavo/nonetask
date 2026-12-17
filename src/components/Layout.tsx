@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarRange, Library, NotebookPen, RotateCcw, Search, Settings, type LucideIcon } from 'lucide-react'
+import { CalendarRange, Library, NotebookPen, RotateCcw, Search, Settings, type LucideIcon } from 'lucide-react'
 import { Suspense, useEffect } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -23,8 +23,8 @@ interface Section {
 const SECTIONS: Section[] = [
   { to: '/', label: 'Hoje', icon: NotebookPen, tone: 'today' },
   { to: '/revisao', label: 'Revisão', icon: RotateCcw, tone: 'review' },
-  { to: '/mes', label: 'Mês', icon: CalendarDays, tone: 'month' },
   { to: '/futuro', label: 'Futuro', icon: CalendarRange, tone: 'future' },
+  { to: '/colecoes', label: 'Coleções', icon: Library, tone: 'today' },
   { to: '/ajustes', label: 'Ajustes', icon: Settings, tone: 'settings' },
 ]
 
@@ -33,7 +33,6 @@ const DESK: Section[] = [
   SECTIONS[0],
   SECTIONS[2],
   SECTIONS[3],
-  { to: '/colecoes', label: 'Coleções', icon: Library, tone: 'today' },
   SECTIONS[1],
   { to: '/busca', label: 'Busca', icon: Search, tone: 'today' },
 ]

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../db/types'
 import { dayTime } from '../../lib/dates'
-import { notificationId, reminderPlan } from './plan'
+import { aheadLabel, notificationId, reminderPlan } from './plan'
 
 let seq = 0
 const entry = (fields: Partial<Entry> = {}): Entry => ({
@@ -65,5 +65,29 @@ describe('reminderPlan', () => {
     expect(notificationId('abc')).toBe(notificationId('abc'))
     expect(notificationId('abc')).not.toBe(notificationId('abd'))
     expect(notificationId('abc')).toBeGreaterThan(0)
+  })
+})
+
+describe('a bullet\'s own warning time', () => {
+  it('names the time ahead plainly', () => {
+    expect(aheadLabel(10)).toBe('10 min')
+    expect(aheadLabel(60)).toBe('1 h')
+    expect(aheadLabel(90)).toBe('1 h 30 min')
+    expect(aheadLabel(1440)).toBe('1 dia')
+  })
+
+  it('goes before the setting from Ajustes, for one bullet and for a series', () => {
+    const plan = reminderPlan(
+      [entry({ id: 'own', remindBefore: 60 }), entry({ id: 'setting' }), entry({ id: 'on time', remindBefore: 0 })],
+      [entry({ id: 'series', date: '2026-12-14', time: '18:00', remindBefore: 30, repeat: { every: 'day', from: '2026-12-14' } })],
+      now,
+      '2026-12-15',
+      10,
+    )
+    const at = (key: string) => plan.find((r) => r.key === key)
+    expect(at('own')).toMatchObject({ at: dayTime('2026-12-15', '13:30'), body: '14:30 · tarefa, daqui a 1 h' })
+    expect(at('setting')?.at).toBe(dayTime('2026-12-15', '14:20'))
+    expect(at('on time')).toMatchObject({ at: dayTime('2026-12-15', '14:30'), body: '14:30 · tarefa' })
+    expect(at('series~2026-12-15')?.at).toBe(dayTime('2026-12-15', '17:30'))
   })
 })

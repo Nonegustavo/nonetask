@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { NoneTaskDB } from '../../db/schema'
-import { addEntry, addEntryAt, editSeries, ensureRepeats, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, removeFromSeries, reorderEntry, saveReflection, setRepeat, toggleDone } from './store'
+import { addEntry, addEntryAt, editSeries, ensureRepeats, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, removeFromSeries, reorderEntry, saveReflection, setEntryOptions, setRepeat, toggleDone } from './store'
 
 let n = 0
 const newDb = () => new NoneTaskDB(`store-${++n}`)
@@ -204,5 +204,24 @@ describe('journal store', () => {
     expect((await db.entries.get(s.id))?.repeat?.look).toBeUndefined()
     await ensureRepeats('2026-12-19', db)
     expect(await text(id('2026-12-19'))).toBe('Aguar')
+  })
+  it('hides a bullet from the future log and sets its warning time, the whole series at once', async () => {
+    const db = newDb()
+    const a = await addEntry(today, { type: 'task', text: 'Regar', time: '07:00' }, undefined, db)
+    await setRepeat(a.id, { every: 'day' }, '2026-12-13', db)
+    await ensureRepeats('2026-12-14', db)
+    await setEntryOptions(`${a.id}~2026-12-14`, { offCalendar: true, remindBefore: 30 }, db)
+    expect(await db.entries.get(a.id)).toMatchObject({ offCalendar: true, remindBefore: 30, dirty: 1 })
+    expect(await db.entries.get(`${a.id}~2026-12-14`)).toMatchObject({ offCalendar: true, remindBefore: 30, dirty: 1 })
+    // The days still to be written carry it too.
+    await ensureRepeats('2026-12-15', db)
+    expect(await db.entries.get(`${a.id}~2026-12-15`)).toMatchObject({ offCalendar: true, remindBefore: 30 })
+
+    await setEntryOptions(a.id, { offCalendar: false, remindBefore: null }, db)
+    for (const id of [a.id, `${a.id}~2026-12-14`, `${a.id}~2026-12-15`]) {
+      const row = await db.entries.get(id)
+      expect(row?.offCalendar).toBeUndefined()
+      expect(row?.remindBefore).toBeUndefined()
+    }
   })
 })

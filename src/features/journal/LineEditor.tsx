@@ -1,11 +1,11 @@
-import { ArrowDown, ArrowUp, Check, Clock, CornerDownLeft, ListIndentDecrease, ListIndentIncrease, Mic, Paperclip, Bold, Italic, Underline } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Clock, CornerDownLeft, ListIndentDecrease, ListIndentIncrease, Mic, Paperclip, Plus, Bold, Italic, Underline } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import type { Attachment, EntryType } from '../../db/types'
 import { AttachmentChips } from '../attachments/AttachmentChips'
-import { AttachSheet } from '../attachments/AttachSheet'
+import { AttachSheet, ATTACH_TABS, type AttachTab } from '../attachments/AttachSheet'
 import { Dictation } from '../attachments/Dictation'
 import { canRecord } from '../attachments/recorder'
 import { feedback } from '../../lib/haptics'
@@ -18,6 +18,7 @@ import { MarkSlot, SignifierPicker } from './MarkControls'
 import { Sign, signShape } from './Sign'
 
 const TYPE_NAME: Record<EntryType, string> = { task: 'tarefa', event: 'evento', note: 'nota' }
+const TYPES: EntryType[] = ['task', 'event', 'note']
 
 /** What the line starts with: the kind in its square, the words, the event's time and the signifiers. */
 export interface LineStart {
@@ -83,22 +84,28 @@ export function LineEditor({
   const [choosing, setChoosing] = useState(false)
   // What the next line carries attached, until it is written.
   const [attach, setAttach] = useState<Attachment[]>([])
-  const [attaching, setAttaching] = useState(false)
+  // The attachments' sheet, open at one of its tabs.
+  const [attaching, setAttaching] = useState<AttachTab>()
   const [dictating, setDictating] = useState(false)
   const attachingNow = useRef(false)
   const [focused, setFocused] = useState(false)
   const form = useRef<HTMLFormElement>(null)
-  const input = useRef<HTMLInputElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
   // A move asked from the keyboard or the bar: the line comes back to the keyboard where it lands.
   const moving = useRef(false)
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const mirror = useRef<HTMLSpanElement>(null)
   const formatted = hasInline(text) || hasTags(text)
-  // The copy under the field follows it when a long line scrolls sideways.
-  const follow = () => {
-    if (mirror.current && input.current) mirror.current.style.transform = `translateX(${-input.current.scrollLeft}px)`
-  }
-  useLayoutEffect(follow, [text, formatted])
+  // The field grows a line of the grid at a time as the text wraps (and shrinks back), so the lines
+  // under it stay on the dots; while writing, the caret stays in sight.
+  useLayoutEffect(() => {
+    const field = input.current
+    if (!field) return
+    const line = parseFloat(getComputedStyle(field).lineHeight) || 28
+    field.style.height = '0px'
+    const lines = Math.max(1, Math.round(field.scrollHeight / line))
+    field.style.height = `${lines * line}px`
+    if (document.activeElement === field) form.current?.scrollIntoView({ block: 'nearest' })
+  }, [text, picked, attach.length])
 
   // The text only: the signs live in their squares. A time typed in the new line ("9h reunião") is read.
   // A line with nothing written but something attached is a bullet too (the attachment is its text).
@@ -122,7 +129,9 @@ export function LineEditor({
   current.current = { quick, onClose }
   useEffect(() => () => clearTimeout(leaving.current), [])
 
-  function change(value: string) {
+  function change(written: string) {
+    // One bullet is one line: a line break (pasted) becomes a space.
+    const value = written.replace(/\r?\n/g, ' ')
     // Signs typed at the start go to their squares, once they're whole ("- "): not when the line already
     // starts with signs it keeps (an existing "o pneu" stays a note that starts with o).
     const lead = leadingSigns(text, extra, !kindTaken) ? undefined : leadingSigns(value, extra, !kindTaken)
@@ -153,9 +162,20 @@ export function LineEditor({
   }
 
   function cycle() {
+    pick(nextType(picked))
+  }
+
+  function pick(type: EntryType) {
     feedback('type')
-    setPicked(nextType(picked))
+    setPicked(type)
     setKindTaken(true)
+  }
+
+  /** The + of the bar: attach something (at that tab of the sheet), or dictate. */
+  function add(what: AttachTab | 'dictate') {
+    attachingNow.current = true
+    if (what === 'dictate') setDictating(true)
+    else setAttaching(what)
   }
 
   const move = (go: (() => void) | undefined) => {
@@ -178,8 +198,13 @@ export function LineEditor({
     })
   }
 
-  function keys(event: KeyboardEvent<HTMLInputElement>) {
+  function keys(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return
+    // Enter writes the line (the field only wraps, it takes no line breaks).
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      return form.current?.requestSubmit()
+    }
     // Ctrl+B, Ctrl+I, Ctrl+U on the computer (Cmd on a Mac).
     const format = (event.ctrlKey || event.metaKey) && !event.altKey && { b: '**', i: '*', u: '__' }[event.key.toLowerCase()]
     if (format) {
@@ -248,8 +273,9 @@ export function LineEditor({
       }}
       className={cx(
         'g-line relative flex items-start',
-        // Kept clear of the week strip at the top and of the moves bar at the bottom when it scrolls into sight.
-        'scroll-mt-[calc(env(safe-area-inset-top)+6.5rem)] scroll-mb-20',
+        // Kept clear of the page's title and the week strip at the top, and of the moves bar (and its
+        // options) at the bottom, when it scrolls into sight.
+        'scroll-mt-[calc(var(--page-head,env(safe-area-inset-top))+6.5rem)] scroll-mb-40',
         editing && 'rounded-md bg-surface-2/60',
       )}
       style={{ paddingLeft: `calc(var(--g) * ${depth})` }}
@@ -292,13 +318,14 @@ export function LineEditor({
       <span className="relative flex min-w-0 flex-1">
         {formatted && (
           <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-            <span ref={mirror} className="g-line block h-(--g) text-base whitespace-pre text-ink">
+            <span className="g-line block text-base wrap-break-word whitespace-pre-wrap text-ink">
               <Formatted text={text} marks />
             </span>
           </span>
         )}
-        <input
+        <textarea
           ref={input}
+          rows={1}
           value={text}
           onChange={(event) => change(event.target.value)}
           onKeyDown={keys}
@@ -308,11 +335,8 @@ export function LineEditor({
           autoComplete="off"
           autoFocus={autoFocus}
           data-swipe-through=""
-          onScroll={follow}
-          onSelect={follow}
-          onKeyUp={follow}
           className={cx(
-            'g-line relative h-(--g) min-w-0 flex-1 bg-transparent p-0 text-base outline-none placeholder:text-muted',
+            'g-line relative block min-w-0 flex-1 resize-none overflow-hidden bg-transparent p-0 text-base wrap-break-word whitespace-pre-wrap outline-none placeholder:text-muted',
             formatted ? 'text-transparent caret-[var(--ink)] selection:bg-accent/30' : 'text-ink',
             // A line to write on: the underline shows only while writing, and the grid stays as it is.
             'focus:shadow-[inset_0_-1.5px_0_var(--accent-ink)]',
@@ -329,11 +353,9 @@ export function LineEditor({
           title="Anexar link, dia, coleção, foto, áudio ou desenho"
           // The tap mustn't take the keyboard from the line.
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            attachingNow.current = true
-            setAttaching(true)
-          }}
-          className={cx('g-cell flex items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-ink', !focused && !attach.length && 'max-lg:hidden')}
+          onClick={() => add('media')}
+          // On the phone it is in the + of the bar above the keyboard.
+          className={cx('g-cell flex items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-ink', 'max-lg:hidden')}
         >
           <Paperclip size={16} />
         </button>
@@ -344,11 +366,8 @@ export function LineEditor({
           aria-label="Ditar"
           title="Ditar: o que for falado vira anotações"
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            attachingNow.current = true
-            setDictating(true)
-          }}
-          className={cx('g-cell flex items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-ink', !focused && !attach.length && 'max-lg:hidden')}
+          onClick={() => add('dictate')}
+          className={cx('g-cell flex items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-ink', 'max-lg:hidden')}
         >
           <Mic size={16} />
         </button>
@@ -374,10 +393,11 @@ export function LineEditor({
       )}
       {attaching && (
         <AttachSheet
+          start={attaching}
           onAttach={(attachment) => setAttach((now) => [...now, attachment])}
           onClose={() => {
             attachingNow.current = false
-            setAttaching(false)
+            setAttaching(undefined)
             input.current?.focus({ preventScroll: true })
           }}
         />
@@ -404,46 +424,165 @@ export function LineEditor({
           }}
         />
       )}
-      {focused && createPortal(<MovesBar moves={moves} onMove={move} onFormat={wrap} />, document.body)}
+      {focused &&
+        createPortal(
+          <MovesBar
+            moves={moves}
+            onMove={move}
+            onFormat={wrap}
+            type={picked}
+            onType={pick}
+            onAdd={editing ? undefined : add}
+            canDictate={!editing && !!onSubmitMany && canRecord()}
+          />,
+          document.body,
+        )}
     </form>
   )
 }
 
 /**
- * Above the phone's keyboard while a line is being written: the moves Tab, Shift+Tab, Page Up and Page
- * Down make on a computer. Tapping them leaves the keyboard up (the field keeps it).
+ * Above the phone's keyboard while a line is being written: first the kind of bullet (a tap opens the
+ * kinds above the bar), then the moves Tab, Shift+Tab, Page Up and Page Down make on a computer, the
+ * formatting, and at the end a + that opens what can be added to the line (an attachment, or dictating).
+ * Tapping them leaves the keyboard up (the field keeps it).
  */
-function MovesBar({ moves, onMove, onFormat }: { moves: LineMoves; onMove: (go: (() => void) | undefined) => void; onFormat: (symbol: string) => void }) {
-  const button = (label: string, go: (() => void) | undefined, icon: ReactNode, run: (go: (() => void) | undefined) => void = onMove) => (
+function MovesBar({
+  moves,
+  onMove,
+  onFormat,
+  type,
+  onType,
+  onAdd,
+  canDictate,
+}: {
+  moves: LineMoves
+  onMove: (go: (() => void) | undefined) => void
+  onFormat: (symbol: string) => void
+  type: EntryType
+  onType: (type: EntryType) => void
+  /** Unset for a bullet that exists (its attachments are in its sheet). */
+  onAdd?: (what: AttachTab | 'dictate') => void
+  canDictate: boolean
+}) {
+  const [open, setOpen] = useState<'type' | 'add'>()
+  // The tap mustn't take the keyboard from the line.
+  const keep = {
+    onPointerDown: (event: { preventDefault: () => void }) => event.preventDefault(),
+    onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault(),
+  }
+  const button = (label: string, go: (() => void) | undefined, icon: ReactNode, run: (go: (() => void) | undefined) => void = onMove, active = false) => (
     <button
       type="button"
       aria-label={label}
       title={label}
       disabled={!go}
-      // The tap mustn't take the keyboard from the line.
-      onPointerDown={(event) => event.preventDefault()}
-      onMouseDown={(event) => event.preventDefault()}
+      aria-expanded={active || undefined}
+      {...keep}
       onClick={() => run(go)}
-      className="flex h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] text-ink-2 active:bg-surface-2 disabled:opacity-35"
+      className={cx(
+        'flex h-11 min-w-0 flex-1 items-center justify-center rounded-lg text-ink-2 active:bg-surface-2 disabled:opacity-35',
+        active && 'bg-surface-2 text-ink',
+      )}
     >
       {icon}
-      <span>{label}</span>
+    </button>
+  )
+  const toggle = (which: 'type' | 'add') => setOpen((now) => (now === which ? undefined : which))
+  // The options open over the page, above the bar: the line being written moves up to stay in sight.
+  useEffect(() => {
+    if (!open) return
+    const frame = requestAnimationFrame(() => (document.activeElement as HTMLElement | null)?.closest('form')?.scrollIntoView({ block: 'nearest' }))
+    return () => cancelAnimationFrame(frame)
+  }, [open])
+  const option = (key: string, label: string, icon: ReactNode, onClick: () => void, selected = false) => (
+    <button
+      key={key}
+      type="button"
+      {...keep}
+      onClick={onClick}
+      aria-pressed={selected || undefined}
+      className={cx(
+        'flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-center text-[11px] leading-tight text-ink-2 active:bg-surface-2',
+        selected && 'bg-accent/15 text-accent-ink',
+      )}
+    >
+      {icon}
+      {label}
     </button>
   )
   return (
-    <div
-      role="toolbar"
-      aria-label="Mover a linha"
-      className="fixed inset-x-0 bottom-0 z-50 flex gap-1 border-t border-line bg-plane/95 px-2 pt-1 pb-[max(env(safe-area-inset-bottom),0.25rem)] backdrop-blur lg:hidden"
-    >
-      {button('Recuar', moves.outdent, <ListIndentDecrease size={19} />)}
-      {button('Avançar', moves.indent, <ListIndentIncrease size={19} />)}
-      {button('Subir', moves.up, <ArrowUp size={19} />)}
-      {button('Descer', moves.down, <ArrowDown size={19} />)}
-      <span className="my-2 w-px shrink-0 bg-line" aria-hidden />
-      {button('Negrito', () => onFormat('**'), <Bold size={19} />, (go) => go?.())}
-      {button('Itálico', () => onFormat('*'), <Italic size={19} />, (go) => go?.())}
-      {button('Sublinhar', () => onFormat('__'), <Underline size={19} />, (go) => go?.())}
+    <div className="fixed inset-x-0 bottom-0 z-50 lg:hidden">
+      {open && (
+        <div
+          role="group"
+          aria-label={open === 'type' ? 'Tipo da anotação' : 'Adicionar à anotação'}
+          className="grid grid-cols-3 gap-1 rounded-t-2xl border-t border-line bg-surface px-3 pt-2 pb-2 shadow-lg"
+          style={open === 'add' ? { gridTemplateColumns: `repeat(${ATTACH_TABS.length + (canDictate ? 1 : 0)}, minmax(0, 1fr))` } : undefined}
+        >
+          {open === 'type'
+            ? TYPES.map((value) =>
+                option(
+                  value,
+                  TYPE_NAME[value][0].toUpperCase() + TYPE_NAME[value].slice(1),
+                  <span className="text-accent-ink">
+                    <Sign shape={signShape(value, 'open')} className="size-5!" />
+                  </span>,
+                  () => {
+                    onType(value)
+                    setOpen(undefined)
+                  },
+                  value === type,
+                ),
+              )
+            : [
+                ...ATTACH_TABS.map(([tab, name, Icon]) =>
+                  option(tab, name, <Icon size={20} />, () => {
+                    setOpen(undefined)
+                    onAdd?.(tab)
+                  }),
+                ),
+                ...(canDictate
+                  ? [
+                      option('dictate', 'Ditar', <Mic size={20} />, () => {
+                        setOpen(undefined)
+                        onAdd?.('dictate')
+                      }),
+                    ]
+                  : []),
+              ]}
+        </div>
+      )}
+      <div
+        role="toolbar"
+        aria-label="Escrever a linha"
+        className="flex gap-0.5 border-t border-line bg-plane/95 px-1.5 pt-1 pb-[max(env(safe-area-inset-bottom),0.25rem)] backdrop-blur"
+      >
+        {button(
+          `Tipo: ${TYPE_NAME[type]}`,
+          () => toggle('type'),
+          <span className="text-accent-ink">
+            <Sign shape={signShape(type, 'open')} className="size-5!" />
+          </span>,
+          (go) => go?.(),
+          open === 'type',
+        )}
+        <span className="my-2 w-px shrink-0 bg-line" aria-hidden />
+        {button('Recuar', moves.outdent, <ListIndentDecrease size={19} />)}
+        {button('Avançar', moves.indent, <ListIndentIncrease size={19} />)}
+        {button('Subir', moves.up, <ArrowUp size={19} />)}
+        {button('Descer', moves.down, <ArrowDown size={19} />)}
+        <span className="my-2 w-px shrink-0 bg-line" aria-hidden />
+        {button('Negrito', () => onFormat('**'), <Bold size={19} />, (go) => go?.())}
+        {button('Itálico', () => onFormat('*'), <Italic size={19} />, (go) => go?.())}
+        {button('Sublinhar', () => onFormat('__'), <Underline size={19} />, (go) => go?.())}
+        {onAdd && (
+          <>
+            <span className="my-2 w-px shrink-0 bg-line" aria-hidden />
+            {button('Adicionar', () => toggle('add'), <Plus size={20} />, (go) => go?.(), open === 'add')}
+          </>
+        )}
+      </div>
     </div>
   )
 }

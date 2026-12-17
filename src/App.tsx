@@ -1,13 +1,18 @@
 import { lazy, Suspense } from 'react'
-import { createHashRouter, Navigate, RouterProvider, useRouteError } from 'react-router'
+import { createHashRouter, Navigate, RouterProvider, useLocation, useRouteError } from 'react-router'
 import { Layout } from './components/Layout'
 import { ToastProvider } from './components/Toast'
 import { Button } from './components/ui'
 import TodayPage from './features/journal/TodayPage'
 
+/** An old link to a month's page: the future log, at that month (?mes=AAAA-MM). */
+function MonthToFuture() {
+  const { search } = useLocation()
+  return <Navigate to={`/futuro${search}`} replace />
+}
+
 // Hash routing works the same on GitHub Pages, in the installed PWA and inside Capacitor.
 const ReviewPage = lazy(() => import('./features/journal/ReviewPage'))
-const MonthPage = lazy(() => import('./features/journal/MonthPage'))
 const FuturePage = lazy(() => import('./features/journal/FuturePage'))
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'))
 const SearchPage = lazy(() => import('./features/search/SearchPage'))
@@ -35,7 +40,8 @@ const router = createHashRouter([
     children: [
       { index: true, element: <TodayPage /> },
       { path: 'revisao', element: <ReviewPage /> },
-      { path: 'mes', element: <MonthPage /> },
+      // The month's page went away (the future log does what it did): an old link opens the future log there.
+      { path: 'mes', element: <MonthToFuture /> },
       { path: 'futuro', element: <FuturePage /> },
       { path: 'ajustes', element: <SettingsPage /> },
       { path: 'busca', element: <SearchPage /> },

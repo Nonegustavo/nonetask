@@ -49,30 +49,48 @@ export function Page({
   const ref = useRef<HTMLDivElement>(null)
   // The screen eases in whole, once its data is there, instead of card by card.
   const shown = useReveal(ref)
+  // What sticks below the title (the week strip, a line being written) is kept clear of it.
+  const head = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const top = head.current
+    const page = ref.current
+    if (!top || !page) return
+    const measure = () => page.style.setProperty('--page-head', `${top.offsetHeight}px`)
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(top)
+    return () => watch.disconnect()
+  }, [])
   const page = (
     <div
       ref={ref}
       data-tone={tone}
       className={cx(
-        'mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-4 pt-[max(env(safe-area-inset-top),1rem)] lg:px-10 lg:pt-8 lg:pb-8',
+        'mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-4 lg:px-10 lg:pb-8',
         BOTTOM_ROOM,
         wide && 'lg:max-w-6xl',
         shown ? 'animate-enter' : 'opacity-0',
       )}
     >
-      {back && (
-        <Link to={back.to} className="mb-1 inline-flex items-center gap-0.5 text-sm text-ink-2 hover:text-ink">
-          <ChevronLeft size={16} />
-          {back.label}
-        </Link>
-      )}
-      <header className="mb-4 flex min-h-11 items-center justify-between gap-3 lg:mb-5">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3.5">
-          <h1 className="font-display text-[26px] leading-tight font-bold first-letter:uppercase">{title}</h1>
-          {subtitle && <p className="text-sm text-ink-2 first-letter:uppercase">{subtitle}</p>}
-        </div>
-        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
-      </header>
+      {/* The title and its buttons stay at the top while the page scrolls under them. */}
+      <div
+        ref={head}
+        className="sticky top-0 z-30 -mx-4 bg-plane px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-4 lg:-mx-10 lg:px-10 lg:pt-8 lg:pb-5"
+      >
+        {back && (
+          <Link to={back.to} className="mb-1 inline-flex items-center gap-0.5 text-sm text-ink-2 hover:text-ink">
+            <ChevronLeft size={16} />
+            {back.label}
+          </Link>
+        )}
+        <header className="flex min-h-11 items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3.5">
+            <h1 className="font-display text-[26px] leading-tight font-bold first-letter:uppercase">{title}</h1>
+            {subtitle && <p className="text-sm text-ink-2 first-letter:uppercase">{subtitle}</p>}
+          </div>
+          {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+        </header>
+      </div>
       <div className="flex flex-1 flex-col space-y-4">{children}</div>
     </div>
   )

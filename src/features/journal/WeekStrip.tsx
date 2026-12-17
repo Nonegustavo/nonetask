@@ -397,7 +397,7 @@ function MonthDrawer({
       <nav
         aria-label="Semana"
         data-closes-on-back={open ? '' : undefined}
-        className={cx('sticky top-[env(safe-area-inset-top)] -mx-4 -mt-2 mb-2 bg-plane px-4 pt-2 lg:-mx-10 lg:px-10', raised ? 'z-[45]' : 'z-20')}
+        className={cx('sticky top-[calc(var(--page-head,calc(env(safe-area-inset-top)+0.5rem))-0.5rem)] -mx-4 -mt-2 mb-2 bg-plane px-4 pt-2 lg:-mx-10 lg:px-10', raised ? 'z-[45]' : 'z-20')}
       >
         <div ref={frame} className="relative" style={{ '--week-h': '4rem' } as CSSProperties}>
           {/* The week itself; while the month is out, its row of the month stands in its place. */}

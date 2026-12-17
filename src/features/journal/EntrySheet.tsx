@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Modal } from '../../components/Modal'
 import { useRemoveWithUndo } from '../../components/SwipeToDelete'
 import { useToast } from '../../components/Toast'
-import { Button, Field, Select, TextInput, cx } from '../../components/ui'
+import { Button, Field, Select, Switch, TextInput, cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import { db } from '../../db/schema'
 import type { Entry, EntryType } from '../../db/types'
@@ -17,7 +17,14 @@ import { RepeatField } from './RepeatField'
 import { AttachmentChips } from '../attachments/AttachmentChips'
 import { AttachSheet } from '../attachments/AttachSheet'
 import { attachTo, detach } from '../attachments/store'
-import { editEntry, editSeries, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, removeFromSeries, setStatus, type SeriesScope } from './store'
+import { editEntry, editSeries, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, removeFromSeries, setEntryOptions, setStatus, type SeriesScope } from './store'
+import { reminderSetting } from '../reminders/native'
+import { aheadLabel } from '../reminders/plan'
+
+/** The leads a bullet's reminder can have, in minutes before its time. */
+const LEADS = [0, 5, 10, 15, 30, 60, 120, 1440]
+
+const beforeLabel = (minutes: number): string => (minutes === 0 ? 'na hora' : `${aheadLabel(minutes)} antes`)
 
 /** Whether a bullet can still be carried to another page: an open task, or an event the future log kept. */
 export const canMigrate = (entry: Entry): boolean =>
@@ -154,6 +161,39 @@ export function EntrySheet({ page, entry, draft, onClose }: { page: JournalPage;
           </div>
         </div>
         {entry.log === 'daily' && <RepeatField entry={entry} />}
+        {entry.log === 'daily' && kind !== 'note' && time && (
+          <Field label="Avisar">
+            <Select
+              value={entry.remindBefore ?? ''}
+              onChange={(event) =>
+                void setEntryOptions(entry.id, { remindBefore: event.target.value === '' ? null : Number(event.target.value) })
+              }
+            >
+              <option value="">Como nos Ajustes ({beforeLabel(reminderSetting(settings.reminders).before)})</option>
+              {LEADS.map((minutes) => (
+                <option key={minutes} value={minutes}>
+                  {beforeLabel(minutes)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        {entry.log === 'daily' && (
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-ink">No futuro e no calendário</p>
+              <p className="text-xs text-muted">
+                {inSeries ? 'Vale para todos os dias da repetição. ' : ''}Desligado, some do Futuro e dos pontos da semana e do mês, mas fica na
+                página do dia.
+              </p>
+            </div>
+            <Switch
+              label="No futuro e no calendário"
+              checked={!entry.offCalendar}
+              onChange={(on) => void setEntryOptions(entry.id, { offCalendar: !on })}
+            />
+          </div>
+        )}
         {changed && asking !== 'edit' && (
           <Button type="submit" variant="primary" className="w-full">
             Salvar

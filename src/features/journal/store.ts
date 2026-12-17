@@ -91,6 +91,45 @@ export const editEntry = (id: string, quick: QuickEntry, database: NoneTaskDB = 
     time: quick.time,
   }))
 
+/** What can be set on a bullet that holds for its whole series: out of the calendar, and its reminder's lead. */
+export interface EntryOptions {
+  offCalendar?: boolean
+  /** Minutes before; null goes back to Ajustes > Lembretes. */
+  remindBefore?: number | null
+}
+
+/**
+ * Leaves a bullet out of the future log and the calendar's dots (or puts it back), or sets how long
+ * before its time its reminder rings. On a bullet that repeats, the whole series takes it: its first
+ * bullet, the copies already written and the ones to come.
+ */
+export async function setEntryOptions(id: string, options: EntryOptions, database: NoneTaskDB = db): Promise<void> {
+  await database.transaction('rw', database.entries, async () => {
+    const entry = await database.entries.get(id)
+    if (!entry) return
+    const sourceId = entry.seriesId ?? (entry.repeat ? entry.id : undefined)
+    const rows = sourceId
+      ? [...(await database.entries.where('id').equals(sourceId).toArray()), ...(await database.entries.where('id').startsWith(`${sourceId}~`).toArray())]
+      : [entry]
+    const now = Date.now()
+    await database.entries.bulkPut(
+      rows.map((row) => {
+        const next: Entry = { ...row, updatedAt: now, dirty: 1 }
+        if (options.offCalendar !== undefined) {
+          if (options.offCalendar) next.offCalendar = true
+          else delete next.offCalendar
+        }
+        if (options.remindBefore !== undefined) {
+          if (options.remindBefore === null) delete next.remindBefore
+          else next.remindBefore = options.remindBefore
+        }
+        return next
+      }),
+    )
+  })
+  notifyLocalChange()
+}
+
 /** Puts a signifier on a bullet, or takes it off. */
 export const setMark = (id: string, symbol: string, on: boolean, database: NoneTaskDB = db) =>
   mutate(database.entries, id, (entry) => ({ ...entry, ...markChange(entry, symbol, on) }))

@@ -70,7 +70,7 @@ export function useDayCounts(from: string, to: string): Map<string, number> | un
       const rows = await db.entries.where('date').between(from, to, true, true).toArray()
       const counts = new Map<string, number>()
       for (const entry of rows) {
-        if (entry.deleted || !entry.date || !isOn(entry, { log: 'daily', date: entry.date })) continue
+        if (entry.deleted || entry.offCalendar || !entry.date || !isOn(entry, { log: 'daily', date: entry.date })) continue
         counts.set(entry.date, (counts.get(entry.date) ?? 0) + 1)
       }
       return counts

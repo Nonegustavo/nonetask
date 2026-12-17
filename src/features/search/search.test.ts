@@ -54,7 +54,7 @@ describe('search', () => {
     expect(hitLink(day, '2026-12-15')).toBe('/?dia=2026-12-10')
     expect(hitLink(day, '2026-12-10')).toBe('/')
     const [month] = search([entry({ text: 'x', log: 'monthly', date: undefined, month: '2027-01' })], [], 'x', 'all')
-    expect(hitLink(month, '2026-12-15')).toBe('/mes?mes=2027-01')
+    expect(hitLink(month, '2026-12-15')).toBe('/futuro?mes=2027-01')
     const [future] = search([entry({ text: 'x', log: 'future', date: undefined, month: '2027-05' })], [], 'x', 'all')
     expect(hitLink(future, '2026-12-15')).toBe('/futuro')
   })

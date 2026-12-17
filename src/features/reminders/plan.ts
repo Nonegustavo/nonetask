@@ -31,25 +31,34 @@ export function notificationId(key: string): number {
   return (hash & 0x7fffffff) || 1
 }
 
+/** "10 min", "1 h", "1 h 30 min", "1 dia". */
+export function aheadLabel(minutes: number): string {
+  if (minutes % 1440 === 0) return `${minutes / 1440} ${minutes === 1440 ? 'dia' : 'dias'}`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return [hours > 0 && `${hours} h`, rest > 0 && `${rest} min`].filter(Boolean).join(' ')
+}
+
 /** "14:30 · evento", "14:30 · tarefa, daqui a 10 min". */
 function body(entry: Pick<Entry, 'type'>, time: string, before: number): string {
   const kind = entry.type === 'event' ? 'evento' : 'tarefa'
-  return before > 0 ? `${time} · ${kind}, daqui a ${before} min` : `${time} · ${kind}`
+  return before > 0 ? `${time} · ${kind}, daqui a ${aheadLabel(before)}` : `${time} · ${kind}`
 }
 
 /**
  * The reminders to have set now: each open task or event with a time on a day from today on (within
  * `AHEAD_DAYS`), and the repeating ones that will be written on those days, `before` minutes ahead of
- * their time and still to come. Nearest first.
+ * their time (or the bullet's own `remindBefore`) and still to come. Nearest first.
  */
 export function reminderPlan(entries: Entry[], sources: Entry[], now: number, today: DayKey, before: number): Reminder[] {
   const last = shiftDay(today, AHEAD_DAYS)
   const reminders: Reminder[] = []
   const add = (entry: Entry, key: string, day: DayKey) => {
     if (!entry.time || (entry.type !== 'task' && entry.type !== 'event')) return
-    const at = dayTime(day, entry.time) - before * 60_000
+    const lead = entry.remindBefore ?? before
+    const at = dayTime(day, entry.time) - lead * 60_000
     if (at <= now) return
-    reminders.push({ id: notificationId(key), key, at, title: plainText(entry.text), body: body(entry, entry.time, before), day })
+    reminders.push({ id: notificationId(key), key, at, title: plainText(entry.text), body: body(entry, entry.time, lead), day })
   }
   for (const entry of entries) {
     if (entry.deleted || entry.status !== 'open' || entry.log !== 'daily' || !entry.date) continue

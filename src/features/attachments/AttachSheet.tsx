@@ -10,9 +10,11 @@ import { indexOrder } from '../collections/store'
 import { MediaLibrary } from './MediaLibrary'
 import { normalizeUrl } from './store'
 
-type Tab = 'media' | 'link' | 'day' | 'collection'
+export type AttachTab = 'media' | 'link' | 'day' | 'collection'
+type Tab = AttachTab
 
-const TABS: [Tab, string, typeof Link2][] = [
+/** The kinds of attachment, with their names and icons (the sheet's tabs, and the + of the writing bar). */
+export const ATTACH_TABS: [Tab, string, typeof Link2][] = [
   ['media', 'Foto, áudio ou desenho', Image],
   ['link', 'Link', Link2],
   ['day', 'Dia', CalendarDays],
@@ -23,8 +25,8 @@ const TABS: [Tab, string, typeof Link2][] = [
  * What can be attached to a bullet: a photo, audio or drawing from the attachments area (or a new one
  * made there), a web link, a day's page or a collection.
  */
-export function AttachSheet({ onAttach, onClose }: { onAttach: (attachment: Attachment) => void; onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>('media')
+export function AttachSheet({ onAttach, onClose, start = 'media' }: { onAttach: (attachment: Attachment) => void; onClose: () => void; start?: Tab }) {
+  const [tab, setTab] = useState<Tab>(start)
   const [url, setUrl] = useState('')
   const [label, setLabel] = useState('')
   const [day, setDay] = useState<DayKey>(dayKey())
@@ -39,7 +41,7 @@ export function AttachSheet({ onAttach, onClose }: { onAttach: (attachment: Atta
     <Modal open title="Anexar" onClose={onClose}>
       <div className="space-y-4">
         <div role="tablist" aria-label="O que anexar" className="grid grid-cols-4 gap-1">
-          {TABS.map(([key, name, Icon]) => (
+          {ATTACH_TABS.map(([key, name, Icon]) => (
             <button
               key={key}
               type="button"

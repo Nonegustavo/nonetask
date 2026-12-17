@@ -14,7 +14,7 @@ export function hitLink(hit: SearchHit, today: string): string {
   if (hit.kind === 'entry' && hit.entry.log === 'future') return '/futuro'
   if (hit.kind === 'entry' && hit.entry.log === 'collection') return `/colecoes/${hit.entry.collection ?? ''}`
   if (item.date) return item.date === today ? '/' : `/?dia=${item.date}`
-  return `/mes?mes=${item.month ?? ''}`
+  return `/futuro?mes=${item.month ?? ''}`
 }
 
 /**

@@ -173,6 +173,13 @@ export interface Entry extends Synced {
   repeat?: Repeat
   /** On a copy of a repeating bullet: the id of the series' first bullet. */
   seriesId?: string
+  /**
+   * Left out of the future log and of the dots of the week and the month (its page still has it). Set
+   * on a whole series at once: its first bullet and every copy.
+   */
+  offCalendar?: true
+  /** Minutes before its time its reminder rings, for this bullet alone; unset follows Ajustes > Lembretes. */
+  remindBefore?: number
 }
 
 /** Where a bullet lives, as the journal's pages say it. */

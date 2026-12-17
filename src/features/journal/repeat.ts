@@ -87,6 +87,8 @@ export function repeatCopy(series: Entry, day: DayKey, order: number): Omit<Entr
     ...(source.marks?.length && { marks: [...source.marks] }),
     ...(source.time && { time: source.time }),
     ...(source.note && { note: { ...source.note } }),
+    ...(source.offCalendar && { offCalendar: true as const }),
+    ...(source.remindBefore !== undefined && { remindBefore: source.remindBefore }),
     log: 'daily',
     date: day,
     status: 'open',

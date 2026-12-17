@@ -103,7 +103,7 @@ export default function TodayPage() {
         </div>
         {/* Above the pager (a page turning slides under it, not over it), and down the whole row. */}
         <aside aria-label="Ao lado do dia" className="relative z-10 hidden w-[360px] shrink-0 bg-plane pl-5 lg:block">
-          <div className="sticky top-24 flex flex-col gap-4">
+          <div className="sticky top-[calc(var(--page-head,6rem)+6rem)] flex flex-col gap-4">
             <MonthBlock day={day} today={today} onPick={turn} />
             <OthersBlock day={day} today={today} />
           </div>
