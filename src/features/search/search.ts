@@ -1,11 +1,8 @@
 import type { Entry, Reflection } from '../../db/types'
+import { fold } from '../../lib/fold'
+import { tagsOf } from '../journal/tags'
 
-/** Lower case and without accents, so "reuniao" finds "Reunião". */
-export const fold = (text: string): string =>
-  text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
+export { fold }
 
 export type SearchFilter = 'all' | 'open'
 
@@ -22,14 +19,16 @@ export function hitLink(hit: SearchHit, today: string): string {
 
 /**
  * The bullets and reflections that have every word of the query (in any order, accents and case
- * aside), the newest page first. "Abertas" keeps only the tasks still to do. At most `limit`.
+ * aside), the newest page first. A word with # in front ("#livro") is a tag: only the lines tagged
+ * with it, not those where it is part of a word. "Abertas" keeps only the tasks still to do. At most `limit`.
  */
 export function search(entries: Entry[], reflections: Reflection[], query: string, filter: SearchFilter, limit = 100): SearchHit[] {
   const words = fold(query).split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
   const matches = (text: string) => {
     const folded = fold(text)
-    return words.every((word) => folded.includes(word))
+    const tags = words.some((word) => word.startsWith('#') && word.length > 1) ? tagsOf(text) : []
+    return words.every((word) => (word.startsWith('#') && word.length > 1 ? tags.includes(word.slice(1)) : folded.includes(word)))
   }
   const hits: SearchHit[] = []
   for (const entry of entries) {

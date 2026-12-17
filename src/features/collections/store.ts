@@ -1,8 +1,10 @@
 import { notifyLocalChange } from '../../db/events'
 import { db, type NoneTaskDB } from '../../db/schema'
 import { saveOrder } from '../../db/repo'
-import type { Collection, Drawing, Entry } from '../../db/types'
+import type { Collection, DayKey, Drawing, Entry } from '../../db/types'
 import { newId } from '../../lib/ids'
+import type { CollectionModel, Seed } from './templates'
+import { toggleTick } from './tracker'
 
 /** The collections in the order of the index (deleted ones left out; archived ones too, unless asked). */
 export const indexOrder = (rows: Collection[], archived = true): Collection[] =>
@@ -30,20 +32,62 @@ export async function setCover(id: string, cover: Drawing | undefined, database:
   notifyLocalChange()
 }
 
-/** Starts a collection at the end of the index. */
-export async function createCollection(title: string, database: NoneTaskDB = db): Promise<Collection> {
-  const rows = indexOrder(await database.collections.toArray())
+/**
+ * Starts a collection at the end of the index, empty or from a model (its hint, habits, cover and
+ * bullets, all open).
+ */
+export async function createCollection(title: string, model?: CollectionModel, database: NoneTaskDB = db): Promise<Collection> {
+  const now = Date.now()
   const row: Collection = {
     id: newId(),
     title: title.trim(),
-    order: rows.length ? rows[rows.length - 1].order + 1 : 0,
-    updatedAt: Date.now(),
+    order: 0,
+    ...(model?.hint && { hint: model.hint }),
+    ...(model?.kind && { kind: model.kind }),
+    ...(model?.habits?.length && { habits: model.habits.map((name) => ({ id: newId(), name })) }),
+    ...(model?.cover && { cover: model.cover }),
+    updatedAt: now,
     deleted: 0,
     dirty: 1,
   }
-  await database.collections.put(row)
+  const entries: Entry[] = []
+  const plant = (seeds: Seed[], parentId?: string) =>
+    seeds.forEach(({ children, ...seed }, order) => {
+      const id = newId()
+      entries.push({
+        ...seed,
+        id,
+        log: 'collection',
+        collection: row.id,
+        ...(parentId && { parentId }),
+        status: 'open',
+        order,
+        migrationCount: 0,
+        updatedAt: now,
+        deleted: 0,
+        dirty: 1,
+      })
+      if (children?.length) plant(children, id)
+    })
+  plant(model?.entries ?? [])
+  await database.transaction('rw', database.collections, database.entries, async () => {
+    const rows = indexOrder(await database.collections.toArray())
+    row.order = rows.length ? rows[rows.length - 1].order + 1 : 0
+    await database.collections.put(row)
+    if (entries.length) await database.entries.bulkPut(entries)
+  })
   notifyLocalChange()
   return row
+}
+
+/** Changes a collection's other fields: a tracker's habits and marks, its hint, whether it is a model. */
+export async function updateCollection(
+  id: string,
+  fields: Partial<Pick<Collection, 'habits' | 'ticks' | 'hint' | 'template' | 'kind'>>,
+  database: NoneTaskDB = db,
+): Promise<void> {
+  await database.collections.update(id, { ...fields, updatedAt: Date.now(), dirty: 1 })
+  notifyLocalChange()
 }
 
 export async function renameCollection(id: string, title: string, database: NoneTaskDB = db): Promise<void> {
@@ -91,4 +135,14 @@ export function openCounts(entries: Entry[]): Map<string, number> {
     counts.set(entry.collection, (counts.get(entry.collection) ?? 0) + 1)
   }
   return counts
+}
+
+/** Marks or unmarks a tracker's habit on a day (read fresh, so quick taps don't undo each other). */
+export async function toggleHabitDay(id: string, habit: string, day: DayKey, database: NoneTaskDB = db): Promise<void> {
+  await database.transaction('rw', database.collections, async () => {
+    const row = await database.collections.get(id)
+    if (!row) return
+    await database.collections.put({ ...row, ticks: toggleTick(row.ticks, habit, day), updatedAt: Date.now(), dirty: 1 })
+  })
+  notifyLocalChange()
 }

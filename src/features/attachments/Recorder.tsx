@@ -3,20 +3,20 @@ import { useEffect, useRef, useState } from 'react'
 import { Modal } from '../../components/Modal'
 import { Button } from '../../components/ui'
 import type { Media } from '../../db/types'
+import { canRecord, startRecording, type RecordingSession } from './recorder'
 import { addAudio } from './store'
 
-/** The types to record in, the first the browser can write (the storage takes all of them). */
-const RECORD_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4']
-
 /**
- * A new audio: recorded here (the computer's or the phone's microphone) or picked from the files. The
- * phone's app needs a new version to use the microphone; until then the file picker serves there.
+ * A new audio: recorded here (the computer's or the phone's microphone) or picked from the files. While
+ * recording, what is said is written down (Android 13 or later in the app; Chrome or Edge on the computer)
+ * and kept with the audio.
  */
 export function Recorder({ onDone, onClose }: { onDone: (media: Media) => void; onClose: () => void }) {
   const [recording, setRecording] = useState(false)
   const [seconds, setSeconds] = useState(0)
+  const [live, setLive] = useState('')
   const [problem, setProblem] = useState<string>()
-  const recorder = useRef<MediaRecorder>(undefined)
+  const session = useRef<RecordingSession>(undefined)
   const started = useRef(0)
   const file = useRef<HTMLInputElement>(null)
 
@@ -25,12 +25,12 @@ export function Recorder({ onDone, onClose }: { onDone: (media: Media) => void; 
     const tick = setInterval(() => setSeconds(Math.floor((Date.now() - started.current) / 1000)), 250)
     return () => clearInterval(tick)
   }, [recording])
-  // Leaving while recording stops the microphone.
-  useEffect(() => () => recorder.current?.stream.getTracks().forEach((track) => track.stop()), [])
+  // Leaving while recording lets the microphone go.
+  useEffect(() => () => void session.current?.cancel().catch(() => undefined), [])
 
-  const keep = async (blob: Blob, name?: string, length?: number) => {
+  const keep = async (blob: Blob, name?: string, length?: number, transcript?: string) => {
     try {
-      onDone(await addAudio(blob, name, length))
+      onDone(await addAudio(blob, name, length, undefined, transcript))
     } catch (error) {
       setProblem(error instanceof Error ? error.message : 'Não deu para guardar o áudio.')
     }
@@ -38,46 +38,44 @@ export function Recorder({ onDone, onClose }: { onDone: (media: Media) => void; 
 
   const start = async () => {
     setProblem(undefined)
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    if (!canRecord()) {
       setProblem('Aqui não dá para gravar. Escolha um arquivo de áudio.')
       return
     }
-    let stream: MediaStream
+    setLive('')
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      session.current = await startRecording(setLive)
     } catch {
       setProblem('O microfone não foi liberado. No celular, gravar precisa do app novo; dá para escolher um arquivo de áudio.')
       return
     }
-    const mimeType = RECORD_TYPES.find((type) => MediaRecorder.isTypeSupported(type))
-    const rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
-    const chunks: Blob[] = []
-    rec.ondataavailable = (event) => event.data.size > 0 && chunks.push(event.data)
-    rec.onstop = () => {
-      stream.getTracks().forEach((track) => track.stop())
-      const length = (Date.now() - started.current) / 1000
-      void keep(new Blob(chunks, { type: rec.mimeType || mimeType || 'audio/webm' }), undefined, length)
-    }
-    recorder.current = rec
     started.current = Date.now()
     setSeconds(0)
-    rec.start()
     setRecording(true)
   }
 
-  const stop = () => {
-    recorder.current?.stop()
+  const stop = async () => {
+    const now = session.current
+    session.current = undefined
     setRecording(false)
+    if (!now) return
+    try {
+      const done = await now.stop()
+      await keep(done.blob, undefined, done.duration / 1000, done.transcript || live)
+    } catch {
+      setProblem('A gravação não terminou bem.')
+    }
   }
 
   return (
-    <Modal open title="Novo áudio" onClose={() => (recording ? stop() : onClose())}>
+    <Modal open title="Novo áudio" onClose={() => (recording ? void stop() : onClose())}>
       <div className="flex flex-col items-center gap-4 py-2">
         <p className="font-display text-4xl tabular-nums" aria-live="polite">
           {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
         </p>
+        {recording && <p className="min-h-10 text-center text-sm text-ink-2">{live || 'Gravando…'}</p>}
         {recording ? (
-          <Button variant="danger" onClick={stop}>
+          <Button variant="danger" onClick={() => void stop()}>
             <Square size={16} /> Parar e guardar
           </Button>
         ) : (

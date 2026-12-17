@@ -8,6 +8,7 @@ import { applyDots } from '../lib/dots'
 import { applyTheme } from '../lib/theme'
 import { SyncLine } from '../features/settings/SyncLine'
 import { purgeTrash } from '../features/trash/store'
+import { useSharedIn } from '../features/share/receive'
 import { AppSwitcher } from './AppSwitcher'
 import { ToneContext, type Tone } from './tone'
 import { cx } from './ui'
@@ -107,6 +108,8 @@ export function Layout() {
   useEffect(() => {
     void purgeTrash()
   }, [])
+  // In the Android app, what another app shares here becomes a bullet of today.
+  useSharedIn()
   const { pathname } = useLocation()
   const tone = toneFor(pathname)
   const waiting = useReviewCount()

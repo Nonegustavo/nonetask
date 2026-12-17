@@ -221,6 +221,8 @@ export interface Media extends Synced {
   drawing?: Drawing
   /** For audio: its length in seconds. */
   seconds?: number
+  /** For audio: what was said, as the phone or the browser wrote it down. */
+  transcript?: string
   /** Deleted for good: its file is to leave the storage (then `path` goes too). */
   gone?: true
 }
@@ -237,6 +239,22 @@ export interface Collection extends Synced {
   archived?: boolean
   /** The drawing on its cover. */
   cover?: Drawing
+  /** A tracker: a grid of the month's days by habit, above its bullets. A plain list otherwise. */
+  kind?: 'tracker'
+  /** A tracker's habits, in the order of its columns. */
+  habits?: Habit[]
+  /** A tracker's marks: for each habit (by its id), the days it was done. */
+  ticks?: Record<string, DayKey[]>
+  /** What the empty line suggests writing ("Título — autor"). */
+  hint?: string
+  /** Offered as a model when a collection is started: a new one copies its bullets, habits and hint. */
+  template?: boolean
+}
+
+/** A column of a tracker. */
+export interface Habit {
+  id: string
+  name: string
 }
 
 /** What was written in the review of a day or of a month: id is `day:AAAA-MM-DD` or `month:AAAA-MM`. */

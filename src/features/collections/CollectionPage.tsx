@@ -4,13 +4,15 @@ import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { Confirm, Modal } from '../../components/Modal'
 import { useToast } from '../../components/Toast'
-import { Button, IconButton, Page, TextInput } from '../../components/ui'
+import { Button, Field, IconButton, Page, Switch, TextInput } from '../../components/ui'
 import { usePage } from '../../db/hooks'
 import { db } from '../../db/schema'
 import { Bullets } from '../journal/Bullets'
 import { CopyPageButton } from '../journal/CopyPageButton'
 import { DrawingSheet } from '../drawing/DrawingSheet'
-import { deleteCollection, renameCollection, restoreCollection, setCover } from './store'
+import { Backlinks } from './Backlinks'
+import { deleteCollection, renameCollection, restoreCollection, setCover, updateCollection } from './store'
+import { TrackerGrid } from './TrackerGrid'
 
 /** One collection: its bullets on the dot grid, written like a day's page. Renamed or deleted from the top. */
 export default function CollectionPage() {
@@ -20,7 +22,7 @@ export default function CollectionPage() {
   // null: read, and not there.
   const collection = useLiveQuery(async () => (await db.collections.get(id)) ?? null, [id])
   const entries = usePage({ log: 'collection', collection: id })
-  const [renaming, setRenaming] = useState<string>()
+  const [setting, setSetting] = useState<{ title: string; hint: string; tracker: boolean; template: boolean }>()
   const [deleting, setDeleting] = useState(false)
   const [drawing, setDrawing] = useState(false)
 
@@ -42,7 +44,13 @@ export default function CollectionPage() {
           <IconButton label="Desenhar a capa" onClick={() => setDrawing(true)}>
             <Paintbrush size={19} />
           </IconButton>
-          <IconButton label="Renomear" onClick={() => setRenaming(collection?.title ?? '')}>
+          <IconButton
+            label="Ajustes da coleção"
+            onClick={() =>
+              collection &&
+              setSetting({ title: collection.title, hint: collection.hint ?? '', tracker: collection.kind === 'tracker', template: !!collection.template })
+            }
+          >
             <Pencil size={19} />
           </IconButton>
           <IconButton label="Apagar coleção" onClick={() => setDeleting(true)}>
@@ -52,7 +60,9 @@ export default function CollectionPage() {
       }
     >
       <article className="paper flex-1" aria-label={collection?.title ?? 'Coleção'}>
-        <Bullets page={{ log: 'collection', collection: id }} entries={entries} empty="" adder={{ placeholder: 'Escreva aqui…' }} />
+        {collection?.kind === 'tracker' && <TrackerGrid collection={collection} />}
+        <Bullets page={{ log: 'collection', collection: id }} entries={entries} empty="" adder={{ placeholder: collection?.hint ?? 'Escreva aqui…' }} />
+        <Backlinks id={id} />
       </article>
 
       {drawing && collection && (
@@ -67,16 +77,43 @@ export default function CollectionPage() {
         />
       )}
 
-      <Modal open={renaming !== undefined} title="Renomear coleção" onClose={() => setRenaming(undefined)}>
+      <Modal open={setting !== undefined} title="Ajustes da coleção" onClose={() => setSetting(undefined)}>
         <form
+          className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault()
-            if (!renaming?.trim()) return
-            void renameCollection(id, renaming).then(() => setRenaming(undefined))
+            if (!setting?.title.trim()) return
+            void Promise.all([
+              renameCollection(id, setting.title),
+              updateCollection(id, {
+                hint: setting.hint.trim() || undefined,
+                kind: setting.tracker ? 'tracker' : undefined,
+                template: setting.template || undefined,
+              }),
+            ]).then(() => setSetting(undefined))
           }}
         >
-          <TextInput value={renaming ?? ''} onChange={(event) => setRenaming(event.target.value)} aria-label="Nome da coleção" autoFocus />
-          <Button type="submit" variant="primary" className="mt-4 w-full" disabled={!renaming?.trim()}>
+          <Field label="Nome">
+            <TextInput value={setting?.title ?? ''} onChange={(event) => setSetting((now) => now && { ...now, title: event.target.value })} autoFocus />
+          </Field>
+          <Field label="Sugestão da linha vazia" hint="O que aparece apagado onde se escreve, como “Título — autor”.">
+            <TextInput value={setting?.hint ?? ''} placeholder="Escreva aqui…" onChange={(event) => setSetting((now) => now && { ...now, hint: event.target.value })} />
+          </Field>
+          <div className="flex items-center justify-between gap-3">
+            <span>
+              <span className="block text-sm font-medium">Rastreador de hábitos</span>
+              <span className="block text-xs text-muted">Uma grade do mês em cima dos bullets.</span>
+            </span>
+            <Switch label="Rastreador de hábitos" checked={!!setting?.tracker} onChange={(tracker) => setSetting((now) => now && { ...now, tracker })} />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span>
+              <span className="block text-sm font-medium">Usar como modelo</span>
+              <span className="block text-xs text-muted">Aparece em “Nova coleção”, que copia os bullets e os hábitos dela.</span>
+            </span>
+            <Switch label="Usar como modelo" checked={!!setting?.template} onChange={(template) => setSetting((now) => now && { ...now, template })} />
+          </div>
+          <Button type="submit" variant="primary" className="w-full" disabled={!setting?.title.trim()}>
             Salvar
           </Button>
         </form>

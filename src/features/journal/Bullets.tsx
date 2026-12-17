@@ -1,6 +1,7 @@
 import { Repeat } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useNavigate } from 'react-router'
 import { useGridSnap } from '../../components/gridSnap'
 import { SkeletonLines, cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
@@ -17,6 +18,7 @@ import { MarkCell, MarkPicker } from './MarkControls'
 import { SignActions } from './SignActions'
 import { AttachmentChips } from '../attachments/AttachmentChips'
 import { Formatted } from './Formatted'
+import { tagLink } from './tags'
 import { Sign, signShape } from './Sign'
 import { fullIndex, useReorder, type Dragging } from './reorder'
 import { addEntry, addEntryAt, editEntry, indentEntry, nudgeEntry, outdentEntry, reorderEntry } from './store'
@@ -102,6 +104,16 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
       setWriter((now) => (now.page === key && now.after !== undefined ? { ...now, after: row.id, depth: place.depth } : now))
     })
   }
+  // Dictated lines, in order, where the empty line is; it ends up after the last of them.
+  const writeMany = async (quicks: QuickEntry[]) => {
+    if (writer.after === undefined && place.depth === 0) {
+      for (const quick of quicks) await addEntry(page, quick)
+      return
+    }
+    let afterId = place.afterId
+    for (const quick of quicks) afterId = (await addEntryAt(page, quick, place.parentId, afterId)).id
+    setWriter((now) => (now.page === key && now.after !== undefined ? { ...now, after: afterId, depth: place.depth } : now))
+  }
   const writerLine = adder && (
     <li key="writer">
       <LineEditor
@@ -113,6 +125,7 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
         moves={writerMoves}
         where={`${at}:${place.depth}`}
         onSubmit={write}
+        onSubmitMany={(quicks) => void writeMany(quicks)}
       />
     </li>
   )
@@ -226,6 +239,7 @@ function BulletRow({
   const { row, content } = useGridSnap<HTMLLIElement, HTMLButtonElement>()
   // The kind of the last press on the line: a finger's long press also makes a context menu.
   const pressedWith = useRef('')
+  const navigate = useNavigate()
   return (
     <li
       ref={row}
@@ -266,7 +280,12 @@ function BulletRow({
       <button
         ref={content}
         type="button"
-        onClick={onEdit}
+        onClick={(event) => {
+          // A #tag on the line opens the search with it; the rest of the line writes on it.
+          const tag = (event.target as HTMLElement).closest<HTMLElement>('[data-tag]')?.dataset.tag
+          if (tag) navigate(tagLink(tag))
+          else onEdit()
+        }}
         className={cx('g-line min-w-0 rounded-md text-left hover:bg-surface-2', (entry.text || !entry.attach?.length) && 'flex-1', closed && 'text-muted')}
       >
         <LineText entry={entry} struck={cancelled} />

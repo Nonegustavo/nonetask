@@ -86,6 +86,7 @@ function FileView({ media }: { media: Media }) {
     <div className="w-[min(90vw,28rem)] rounded-xl bg-surface p-4">
       {/* The audio starts at once: opening it was asking to hear it. */}
       <audio src={state.url} controls autoPlay className="w-full" />
+      {media.transcript && <p className="mt-3 max-h-[40dvh] overflow-y-auto text-sm whitespace-pre-wrap text-ink-2">{media.transcript}</p>}
     </div>
   ) : (
     <img src={state.url} alt={mediaName(media)} draggable={false} className="max-h-[80dvh] max-w-[90vw] rounded-lg object-contain" />

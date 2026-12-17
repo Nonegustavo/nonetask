@@ -37,7 +37,7 @@ describe('trash', () => {
 
   it('brings a collection back with its bullets', async () => {
     const db = newDb()
-    const c = await createCollection('Livros', db)
+    const c = await createCollection('Livros', undefined, db)
     const e = await addEntry({ log: 'collection', collection: c.id }, { type: 'task', text: 'Ler' }, undefined, db)
     await deleteCollection(c.id, db)
     expect((await readTrash(db)).collections.map((x) => x.title)).toEqual(['Livros'])

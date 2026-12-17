@@ -2,12 +2,13 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Archive, ArchiveRestore, ArrowUpDown, Check, ChevronLeft, ChevronRight, Paintbrush, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { Button, IconButton, Page, SkeletonLines, TextInput, cx } from '../../components/ui'
+import { Button, IconButton, Page, Select, SkeletonLines, TextInput, cx } from '../../components/ui'
 import { db } from '../../db/schema'
 import type { Collection } from '../../db/types'
 import { DrawingSheet } from '../drawing/DrawingSheet'
 import { DrawingSvg } from '../drawing/DrawingSvg'
 import { archiveCollection, createCollection, indexOrder, moveCollection, openCounts, setCover } from './store'
+import { BUILT_IN, modelOf, type CollectionModel } from './templates'
 
 /**
  * The index of the collections: pages about one subject (a project, a reading list), as the Bullet
@@ -20,16 +21,34 @@ export default function CollectionsPage() {
   const all = useLiveQuery(async () => indexOrder(await db.collections.toArray()), [])
   const counts = useLiveQuery(async () => openCounts(await db.entries.where('log').equals('collection').toArray()), [])
   const [title, setTitle] = useState('')
+  // The model the new collection starts from: '' none, a built-in one's key, or a collection's id.
+  const [model, setModel] = useState('')
   const [organizing, setOrganizing] = useState(false)
   const [drawing, setDrawing] = useState<Collection>()
 
   const shown = all?.filter((c) => !c.archived)
   const archived = all?.filter((c) => c.archived) ?? []
 
+  const own = all?.filter((c) => c.template) ?? []
+  const modelNamed = async (key: string): Promise<CollectionModel | undefined> => {
+    const builtIn = BUILT_IN.find((m) => m.key === key)
+    if (builtIn) return builtIn
+    const source = own.find((c) => c.id === key)
+    return source && modelOf(source, await db.entries.where('collection').equals(source.id).toArray())
+  }
+  const titleOf = (key: string) => BUILT_IN.find((m) => m.key === key)?.title ?? own.find((c) => c.id === key)?.title ?? ''
+
+  const pick = (key: string) => {
+    // The name follows the model while it is the model's own (or empty).
+    if (!title.trim() || title === titleOf(model)) setTitle(titleOf(key))
+    setModel(key)
+  }
+
   const add = async () => {
     if (!title.trim()) return
-    const row = await createCollection(title)
+    const row = await createCollection(title, model ? await modelNamed(model) : undefined)
     setTitle('')
+    setModel('')
     navigate(`/colecoes/${row.id}`)
   }
 
@@ -62,7 +81,14 @@ export default function CollectionsPage() {
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 px-3 py-2">
           <span className="line-clamp-2 font-display leading-snug font-semibold">{collection.title}</span>
-          <span className="text-xs text-ink-2 tabular-nums">{count === 0 ? 'Nada aberto' : `${count} ${count === 1 ? 'aberta' : 'abertas'}`}</span>
+          <span className="text-xs text-ink-2 tabular-nums">
+            {collection.kind === 'tracker'
+              ? `Rastreador · ${collection.habits?.length ?? 0} ${collection.habits?.length === 1 ? 'hábito' : 'hábitos'}`
+              : count === 0
+                ? 'Nada aberto'
+                : `${count} ${count === 1 ? 'aberta' : 'abertas'}`}
+            {collection.template && ' · modelo'}
+          </span>
         </span>
       </Link>
       {organizing && (
@@ -126,6 +152,25 @@ export default function CollectionsPage() {
                   void add()
                 }}
               >
+                <Select value={model} onChange={(event) => pick(event.target.value)} aria-label="Começar de um modelo">
+                  <option value="">Em branco</option>
+                  <optgroup label="Modelos">
+                    {BUILT_IN.map((m) => (
+                      <option key={m.key} value={m.key}>
+                        {m.title} · {m.about}
+                      </option>
+                    ))}
+                  </optgroup>
+                  {own.length > 0 && (
+                    <optgroup label="Seus modelos">
+                      {own.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </Select>
                 <TextInput
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}

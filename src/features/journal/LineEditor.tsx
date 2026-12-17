@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, Clock, CornerDownLeft, ListIndentDecrease, ListIndentIncrease, Paperclip, Bold, Italic, Underline } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Clock, CornerDownLeft, ListIndentDecrease, ListIndentIncrease, Mic, Paperclip, Bold, Italic, Underline } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cx } from '../../components/ui'
@@ -6,9 +6,12 @@ import { useSettings } from '../../db/hooks'
 import type { Attachment, EntryType } from '../../db/types'
 import { AttachmentChips } from '../attachments/AttachmentChips'
 import { AttachSheet } from '../attachments/AttachSheet'
+import { Dictation } from '../attachments/Dictation'
+import { canRecord } from '../attachments/recorder'
 import { feedback } from '../../lib/haptics'
 import { leadingSigns, nextType, parseQuick, type QuickEntry } from './logic'
 import { Formatted } from './Formatted'
+import { hasTags } from './tags'
 import { hasInline } from './inline'
 import { extraSymbols, signifiersOf } from './marks'
 import { MarkSlot, SignifierPicker } from './MarkControls'
@@ -51,6 +54,7 @@ export function LineEditor({
   moves,
   where,
   onSubmit,
+  onSubmitMany,
   onClose,
 }: {
   start: LineStart
@@ -63,6 +67,8 @@ export function LineEditor({
   /** Where the line is now: when it changes after a move, the line keeps the keyboard. */
   where: string
   onSubmit: (quick: QuickEntry) => void
+  /** Several lines at once, in order (dictated): without it, the dictation button isn't there. */
+  onSubmitMany?: (quicks: QuickEntry[]) => void
   /** Editing: the line was left (`keep`: with what it says now, or without it, for Esc). */
   onClose?: (quick: QuickEntry | undefined, keep: boolean) => void
 }) {
@@ -78,6 +84,7 @@ export function LineEditor({
   // What the next line carries attached, until it is written.
   const [attach, setAttach] = useState<Attachment[]>([])
   const [attaching, setAttaching] = useState(false)
+  const [dictating, setDictating] = useState(false)
   const attachingNow = useRef(false)
   const [focused, setFocused] = useState(false)
   const form = useRef<HTMLFormElement>(null)
@@ -86,7 +93,7 @@ export function LineEditor({
   const moving = useRef(false)
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined)
   const mirror = useRef<HTMLSpanElement>(null)
-  const formatted = hasInline(text)
+  const formatted = hasInline(text) || hasTags(text)
   // The copy under the field follows it when a long line scrolls sideways.
   const follow = () => {
     if (mirror.current && input.current) mirror.current.style.transform = `translateX(${-input.current.scrollLeft}px)`
@@ -331,6 +338,21 @@ export function LineEditor({
           <Paperclip size={16} />
         </button>
       )}
+      {!editing && onSubmitMany && canRecord() && (
+        <button
+          type="button"
+          aria-label="Ditar"
+          title="Ditar: o que for falado vira anotações"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            attachingNow.current = true
+            setDictating(true)
+          }}
+          className={cx('g-cell flex items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-ink', !focused && !attach.length && 'max-lg:hidden')}
+        >
+          <Mic size={16} />
+        </button>
+      )}
       <button
         type="submit"
         disabled={!editing && !quick}
@@ -356,6 +378,28 @@ export function LineEditor({
           onClose={() => {
             attachingNow.current = false
             setAttaching(false)
+            input.current?.focus({ preventScroll: true })
+          }}
+        />
+      )}
+      {dictating && (
+        <Dictation
+          onDone={(lines, audio) => {
+            const extraAttach = [...attach, ...(audio ? [{ kind: 'media' as const, id: audio.id }] : [])]
+            const quicks: QuickEntry[] = (lines.length ? lines : ['']).map((line, index) => ({
+              type: picked,
+              text: line,
+              ...(index === 0 && extraAttach.length > 0 && { attach: extraAttach }),
+            }))
+            feedback('add')
+            onSubmitMany?.(quicks)
+            setAttach([])
+            attachingNow.current = false
+            setDictating(false)
+          }}
+          onClose={() => {
+            attachingNow.current = false
+            setDictating(false)
             input.current?.focus({ preventScroll: true })
           }}
         />

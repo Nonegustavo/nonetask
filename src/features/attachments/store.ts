@@ -40,11 +40,23 @@ export async function addPhoto(file: File, database: NoneTaskDB = db): Promise<M
 }
 
 /** An audio recorded here or picked from the files. Throws, with words for the screen, when it can't be kept. */
-export async function addAudio(blob: Blob, name?: string, seconds?: number, database: NoneTaskDB = db): Promise<Media> {
+export async function addAudio(
+  blob: Blob,
+  name?: string,
+  seconds?: number,
+  database: NoneTaskDB = db,
+  /** What was said, as written down while recording. */
+  transcript?: string,
+): Promise<Media> {
   const mime = plainType(blob.type || 'audio/webm')
   if (!AUDIO_TYPES.includes(mime)) throw new Error('Esse tipo de áudio não dá para guardar. Use m4a, mp3, ogg, webm, aac ou wav.')
   if (blob.size > MAX_BYTES) throw new Error('O áudio passa de 25 MB.')
-  return keepFile(database, fresh({ kind: 'audio', name, mime, ...(seconds !== undefined && { seconds: Math.round(seconds) }) }), blob)
+  const said = transcript?.trim()
+  return keepFile(
+    database,
+    fresh({ kind: 'audio', name, mime, ...(seconds !== undefined && { seconds: Math.round(seconds) }), ...(said && { transcript: said }) }),
+    blob,
+  )
 }
 
 /** A drawing (kept as its strokes, synced like any row: no file). */

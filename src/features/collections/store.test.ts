@@ -4,7 +4,8 @@ import { NoneTaskDB } from '../../db/schema'
 import { pageRows } from '../../db/pages'
 import { addEntry, migrate } from '../journal/store'
 import { isOn } from '../journal/logic'
-import { createCollection, deleteCollection, indexOrder, openCounts, renameCollection, restoreCollection } from './store'
+import { createCollection, deleteCollection, indexOrder, openCounts, renameCollection, restoreCollection, updateCollection } from './store'
+import { BUILT_IN, modelOf } from './templates'
 
 let n = 0
 const newDb = () => new NoneTaskDB(`collections-${++n}`)
@@ -12,8 +13,8 @@ const newDb = () => new NoneTaskDB(`collections-${++n}`)
 describe('collections', () => {
   it('are created at the end of the index, renamed, and marked for sync', async () => {
     const db = newDb()
-    const a = await createCollection(' Leituras ', db)
-    const b = await createCollection('Mudança', db)
+    const a = await createCollection(' Leituras ', undefined, db)
+    const b = await createCollection('Mudança', undefined, db)
     await renameCollection(a.id, 'Livros', db)
     const index = indexOrder(await db.collections.toArray())
     expect(index.map((c) => c.title)).toEqual(['Livros', 'Mudança'])
@@ -23,7 +24,7 @@ describe('collections', () => {
 
   it('keep their own bullets, apart from the days and months', async () => {
     const db = newDb()
-    const books = await createCollection('Livros', db)
+    const books = await createCollection('Livros', undefined, db)
     const page = { log: 'collection', collection: books.id } as const
     const entry = await addEntry(page, { type: 'task', text: 'Ler o livro' }, undefined, db)
     expect(entry).toMatchObject({ log: 'collection', collection: books.id })
@@ -35,7 +36,7 @@ describe('collections', () => {
 
   it('send a task to a day, leaving it marked as carried', async () => {
     const db = newDb()
-    const books = await createCollection('Livros', db)
+    const books = await createCollection('Livros', undefined, db)
     const entry = await addEntry({ log: 'collection', collection: books.id }, { type: 'task', text: 'Comprar o livro' }, undefined, db)
     await migrate(entry.id, { log: 'daily', date: '2026-12-17' }, db)
     const rows = await db.entries.toArray()
@@ -45,7 +46,7 @@ describe('collections', () => {
 
   it('go with their bullets when deleted, and come back with them', async () => {
     const db = newDb()
-    const books = await createCollection('Livros', db)
+    const books = await createCollection('Livros', undefined, db)
     const entry = await addEntry({ log: 'collection', collection: books.id }, { type: 'note', text: 'Duna' }, undefined, db)
     const removed = await deleteCollection(books.id, db)
     expect(indexOrder(await db.collections.toArray())).toEqual([])
@@ -54,4 +55,30 @@ describe('collections', () => {
     expect(indexOrder(await db.collections.toArray()).map((c) => c.title)).toEqual(['Livros'])
     expect((await db.entries.get(entry.id))?.deleted).toBe(0)
   })
+
+  it('start from a model, with its bullets open and its habits new', async () => {
+    const db = newDb()
+    const trip = await createCollection('Lisboa', BUILT_IN.find((m) => m.key === 'viagem'), db)
+    expect(trip.hint).toBe('Algo para resolver ou levar')
+    const bullets = (await pageRows({ log: 'collection', collection: trip.id }, db)).sort((a, b) => a.order - b.order)
+    expect(bullets.map((e) => e.text)).toEqual(['Passagens', 'Hospedagem', 'Documentos', 'Seguro viagem', 'Roteiro', 'Mala'])
+    expect(bullets.every((e) => e.status === 'open' && e.type === 'task' && e.dirty === 1)).toBe(true)
+
+    // A collection of one's own as a model: its bullets (under one another) and habits, open again.
+    const own = await createCollection('Mudança', { title: 'x', kind: 'tracker', habits: ['Caixas'] }, db)
+    const parent = await addEntry({ log: 'collection', collection: own.id }, { type: 'task', text: 'Sala' }, undefined, db)
+    const child = await addEntry({ log: 'collection', collection: own.id }, { type: 'task', text: 'Livros' }, parent.id, db)
+    await db.entries.update(child.id, { status: 'done' })
+    await updateCollection(own.id, { template: true, ticks: { [(await db.collections.get(own.id))!.habits![0].id]: ['2026-12-01'] } }, db)
+    const model = modelOf((await db.collections.get(own.id))!, await db.entries.toArray())
+    const copy = await createCollection('Mudança 2', model, db)
+    expect(copy).toMatchObject({ kind: 'tracker' })
+    expect(copy.ticks).toBeUndefined()
+    expect(copy.habits?.map((h) => h.name)).toEqual(['Caixas'])
+    expect(copy.habits?.[0].id).not.toBe((await db.collections.get(own.id))!.habits![0].id)
+    const rows = await pageRows({ log: 'collection', collection: copy.id }, db)
+    const sala = rows.find((e) => e.text === 'Sala')!
+    expect(rows.find((e) => e.text === 'Livros')).toMatchObject({ parentId: sala.id, status: 'open' })
+  })
 })
+
