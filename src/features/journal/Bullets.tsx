@@ -55,6 +55,8 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
   const [acting, setActing] = useState<string>()
   const key = pageKey(page)
   const [writerState, setWriter] = useState<Writer>({ page: key, depth: 0 })
+  // Bumped when a bullet opened on the page is left with Enter: the empty line, now under it, takes the keyboard.
+  const [writerFocus, setWriterFocus] = useState(0)
   const writer: Writer = writerState.page === key ? writerState : { page: key, depth: 0 }
   const { staleAfter, hideDone } = useSettings()
   const titles = useLiveQuery(async () => new Map((await db.collections.toArray()).map((c) => [c.id, c.title])), [])
@@ -126,6 +128,7 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
         where={`${at}:${place.depth}`}
         onSubmit={write}
         onSubmitMany={(quicks) => void writeMany(quicks)}
+        focusTick={writerFocus}
       />
     </li>
   )
@@ -141,12 +144,18 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
       down: index >= 0 && index < siblings.length - 1 ? () => void nudgeEntry(page, entry.id, 1) : undefined,
     }
   }
-  const finishEdit = (entry: Entry, quick: QuickEntry | undefined, keep: boolean) => {
+  const finishEdit = (entry: Entry, quick: QuickEntry | undefined, keep: boolean, next?: boolean, depth = 0) => {
     setEditing((now) => (now === entry.id ? undefined : now))
-    if (!keep || !quick || quickText(quick) === quickText(entry)) return
+    const changed = keep && quick && quickText(quick) !== quickText(entry)
     // A bullet that repeats asks which of its days change, in its detailed editing.
-    if (entry.seriesId || entry.repeat) return setSheet({ id: entry.id, draft: quick })
-    void editEntry(entry.id, quick)
+    if (changed && (entry.seriesId || entry.repeat)) return setSheet({ id: entry.id, draft: quick })
+    if (changed) void editEntry(entry.id, quick)
+    // Left with Enter: a new bullet starts right under it, as deep as it is (or under it, when it has
+    // bullets of its own shown).
+    if (next && keep && adder) {
+      setWriter({ page: key, after: entry.id, depth })
+      setWriterFocus((n) => n + 1)
+    }
   }
 
   const rows: Line[] = lines
@@ -168,7 +177,7 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
                   moves={editMoves(entry)}
                   where={`${i}:${depth}:${entry.parentId ?? ''}`}
                   onSubmit={() => undefined}
-                  onClose={(quick, keep) => finishEdit(entry, quick, keep)}
+                  onClose={(quick, keep, next) => finishEdit(entry, quick, keep, next, depth)}
                 />
               </li>
             ) : (

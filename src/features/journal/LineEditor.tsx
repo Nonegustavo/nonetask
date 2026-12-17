@@ -44,7 +44,8 @@ export interface LineMoves {
  *
  * Tab puts the line one square in (under the one above), Shift+Tab one square out, Page Down and Page
  * Up move it a line down or up. On the phone, while the line is being written, the same four moves sit
- * above the keyboard. Enter keeps what's written; Esc leaves.
+ * above the keyboard. Enter keeps what's written (a bullet opened on the page then opens a new line
+ * under it); Esc leaves.
  */
 export function LineEditor({
   start,
@@ -57,6 +58,7 @@ export function LineEditor({
   onSubmit,
   onSubmitMany,
   onClose,
+  focusTick,
 }: {
   start: LineStart
   depth: number
@@ -70,8 +72,11 @@ export function LineEditor({
   onSubmit: (quick: QuickEntry) => void
   /** Several lines at once, in order (dictated): without it, the dictation button isn't there. */
   onSubmitMany?: (quicks: QuickEntry[]) => void
-  /** Editing: the line was left (`keep`: with what it says now, or without it, for Esc). */
-  onClose?: (quick: QuickEntry | undefined, keep: boolean) => void
+  /** Editing: the line was left (`keep`: with what it says now, or without it, for Esc; `next`: by Enter,
+   * so a new line opens under it). */
+  onClose?: (quick: QuickEntry | undefined, keep: boolean, next?: boolean) => void
+  /** Each time it changes, the line takes the keyboard (a bullet above was left with Enter). */
+  focusTick?: number
 }) {
   const settings = useSettings()
   const extra = extraSymbols(signifiersOf(settings))
@@ -93,19 +98,24 @@ export function LineEditor({
   const input = useRef<HTMLTextAreaElement>(null)
   // A move asked from the keyboard or the bar: the line comes back to the keyboard where it lands.
   const moving = useRef(false)
+  // The line was written with Enter (not the ✓): an opened bullet then opens a new line under it.
+  const byEnter = useRef(false)
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined)
   const formatted = hasInline(text) || hasTags(text)
-  // The field grows a line of the grid at a time as the text wraps (and shrinks back), so the lines
-  // under it stay on the dots; while writing, the caret stays in sight.
+  // The next empty line shows a + until something is written on it (or a kind is picked): then its sign.
+  const blank = !editing && !text && !kindTaken && attach.length === 0
+  // The field is as tall as its text (a copy of it under the field sets the height, a whole line of the
+  // grid at a time, growing and shrinking back as it wraps); while writing, the caret stays in sight.
   useLayoutEffect(() => {
-    const field = input.current
-    if (!field) return
-    const line = parseFloat(getComputedStyle(field).lineHeight) || 28
-    field.style.height = '0px'
-    const lines = Math.max(1, Math.round(field.scrollHeight / line))
-    field.style.height = `${lines * line}px`
-    if (document.activeElement === field) form.current?.scrollIntoView({ block: 'nearest' })
+    if (document.activeElement === input.current) form.current?.scrollIntoView({ block: 'nearest' })
   }, [text, picked, attach.length])
+
+  // Asked to take the keyboard (the bullet above was left with Enter).
+  useEffect(() => {
+    if (!focusTick) return
+    input.current?.focus({ preventScroll: true })
+    form.current?.scrollIntoView({ block: 'nearest' })
+  }, [focusTick])
 
   // The text only: the signs live in their squares. A time typed in the new line ("9h reunião") is read.
   // A line with nothing written but something attached is a bullet too (the attachment is its text).
@@ -149,7 +159,7 @@ export function LineEditor({
     event.preventDefault()
     if (editing) {
       clearTimeout(leaving.current)
-      return onClose?.(quick, true)
+      return onClose?.(quick, true, byEnter.current)
     }
     if (!quick) return
     feedback('add')
@@ -162,7 +172,8 @@ export function LineEditor({
   }
 
   function cycle() {
-    pick(nextType(picked))
+    // On the + the first tap shows the sign it will take; the next ones go through the kinds.
+    pick(blank ? picked : nextType(picked))
   }
 
   function pick(type: EntryType) {
@@ -203,7 +214,10 @@ export function LineEditor({
     // Enter writes the line (the field only wraps, it takes no line breaks).
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-      return form.current?.requestSubmit()
+      byEnter.current = true
+      form.current?.requestSubmit()
+      byEnter.current = false
+      return
     }
     // Ctrl+B, Ctrl+I, Ctrl+U on the computer (Cmd on a Mac).
     const format = (event.ctrlKey || event.metaKey) && !event.altKey && { b: '**', i: '*', u: '__' }[event.key.toLowerCase()]
@@ -286,10 +300,14 @@ export function LineEditor({
         onClick={cycle}
         aria-label={`Tipo: ${TYPE_NAME[picked]}. Tocar para mudar.`}
         title={`Tipo: ${TYPE_NAME[picked]}`}
-        // The next empty line's sign stays grey until the bullet is written; an open bullet keeps its color.
-        className={cx('g-cell rounded-md hover:bg-surface-2 active:bg-surface-2', editing ? 'text-accent-ink' : 'text-muted')}
+        // The next empty line shows a faint +, as faint as its "Anotar…"; once written on, the sign it
+        // takes, grey until the bullet is written. An open bullet keeps its color.
+        className={cx(
+          'g-cell flex items-center justify-center rounded-md hover:bg-surface-2 active:bg-surface-2',
+          editing ? 'text-accent-ink' : blank ? 'text-muted/55' : 'text-muted',
+        )}
       >
-        <Sign shape={signShape(picked, 'open')} />
+        {blank ? <Plus size={16} strokeWidth={2.25} aria-hidden /> : <Sign shape={signShape(picked, 'open')} />}
       </button>
       {picked === 'event' && (
         // The phone's own clock opens on a tap: the field covers the chip, invisible.
@@ -315,7 +333,12 @@ export function LineEditor({
       {/* With formatting (**negrito**, *itálico*, __sublinhado__), the field's own letters turn clear and a copy
           under them shows the formatting with its symbols still there, faint; the caret and the selection
           stay the field's. */}
-      <span className="relative flex min-w-0 flex-1">
+      <span className="relative grid min-w-0 flex-1">
+        {/* The same text, unseen, under the field: it sets the field's height, so the field grows and
+            shrinks with what's written. */}
+        <span aria-hidden className="g-line invisible col-start-1 row-start-1 block min-w-0 text-base wrap-break-word whitespace-pre-wrap">
+          {text}{' '}
+        </span>
         {formatted && (
           <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
             <span className="g-line block text-base wrap-break-word whitespace-pre-wrap text-ink">
@@ -336,7 +359,7 @@ export function LineEditor({
           autoFocus={autoFocus}
           data-swipe-through=""
           className={cx(
-            'g-line relative block min-w-0 flex-1 resize-none overflow-hidden bg-transparent p-0 text-base wrap-break-word whitespace-pre-wrap outline-none placeholder:text-muted',
+            'g-line relative col-start-1 row-start-1 block h-full min-w-0 resize-none overflow-hidden bg-transparent p-0 text-base wrap-break-word whitespace-pre-wrap outline-none placeholder:text-muted/55',
             formatted ? 'text-transparent caret-[var(--ink)] selection:bg-accent/30' : 'text-ink',
             // A line to write on: the underline shows only while writing, and the grid stays as it is.
             'focus:shadow-[inset_0_-1.5px_0_var(--accent-ink)]',
