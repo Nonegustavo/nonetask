@@ -10,16 +10,20 @@ import { db } from '../../db/schema'
 import type { DayKey } from '../../db/types'
 import { feedback } from '../../lib/haptics'
 import { Sign, signShape } from '../journal/Sign'
+import { useDeviceEvents } from '../calendar/device'
 import { linkedItems, mirrorOf, type LinkedItem } from './items'
 import { toggleBill, toggleHabit } from './sync'
 
 /** Everything the other apps put on a day; undefined while loading. */
 export function useLinked(day: DayKey, today: DayKey): LinkedItem[] | undefined {
   const rows = useLiveQuery(() => db.mirror.toArray(), [])
-  return useMemo(() => (rows ? linkedItems(day, today, mirrorOf(rows)) : undefined), [rows, day, today])
+  const events = useDeviceEvents(day)
+  return useMemo(() => (rows ? linkedItems(day, today, mirrorOf(rows), events) : undefined), [rows, day, today, events])
 }
 
-const SOURCE_NAME = { workout: 'NoneFit', habit: 'NoneFit', bill: 'NoneCash' } as const
+const SOURCE_NAME = { workout: 'NoneFit', habit: 'NoneFit', bill: 'NoneCash', calendar: 'Google Agenda' } as const
+const SOURCE_BADGE = { workout: 'fit', habit: 'fit', bill: 'cash', calendar: 'agenda' } as const
+const SOURCE_COLOR = { workout: 'text-app-fit', habit: 'text-app-fit', bill: 'text-app-cash', calendar: 'text-ink-2' } as const
 
 /**
  * The day's workouts, habits and bills, written on the page as bullets of their own, each with a small
@@ -65,6 +69,7 @@ export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
           <Chevron size={16} aria-hidden />
         </span>
         <span className="bg-paper pr-1.5">
+          {items.some((item) => item.source === 'calendar') && 'Agenda, '}
           <span className="text-app-fit">Fit</span> e <span className="text-app-cash">Cash</span>
           {linkedFolded && (
             <span className="text-muted">
@@ -90,8 +95,9 @@ export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
 function LinkedRow({ item, onToggle }: { item: LinkedItem; onToggle: () => void }) {
   const { row, content } = useGridSnap<HTMLLIElement, HTMLParagraphElement>()
   const closed = item.state !== 'open' && item.state !== 'late'
-  // An open line from another app has its sign in that app's color (green NoneFit, yellow NoneCash).
-  const own = item.source === 'bill' ? 'text-app-cash' : 'text-app-fit'
+  // An open line from another app has its sign in that app's color (green NoneFit, yellow NoneCash; the
+  // calendar's in the ink's).
+  const own = SOURCE_COLOR[item.source]
   const sign = (
     <Sign shape={signShape(item.type, item.state === 'done' ? 'done' : item.state === 'skipped' ? 'skipped' : 'open')} />
   )
@@ -125,7 +131,7 @@ function LinkedRow({ item, onToggle }: { item: LinkedItem; onToggle: () => void 
         )}
         title={`Vem do ${SOURCE_NAME[item.source]}`}
       >
-        {item.source === 'bill' ? 'cash' : 'fit'}
+        {SOURCE_BADGE[item.source]}
       </span>
     </li>
   )

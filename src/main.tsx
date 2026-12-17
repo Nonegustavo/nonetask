@@ -7,6 +7,7 @@ import { startCaretInView } from './lib/caretInView'
 import { bundleStarted, switchBundle } from './ota/boot'
 import { startDaily } from './features/journal/daily'
 import { startReminders } from './features/reminders/native'
+import { startDeviceCalendar } from './features/calendar/device'
 import { startWidgetSync } from './features/widget/sync'
 import { startGridLines } from './components/gridLines'
 import { startSync } from './sync/controller'
@@ -27,6 +28,7 @@ async function boot() {
   // Today's repeating bullets, the phone's alarms for the bullets with a time, and the home-screen widget.
   startDaily()
   startReminders()
+  startDeviceCalendar()
   startWidgetSync()
   // All data lives in IndexedDB first; ask the browser not to evict it under storage pressure.
   void navigator.storage?.persist?.()

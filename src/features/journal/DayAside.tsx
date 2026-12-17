@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { AppIcon } from '../../components/AppIcon'
 import { BlockLabel, cx } from '../../components/ui'
@@ -100,7 +100,11 @@ export function OthersBlock({ day, today }: { day: DayKey; today: DayKey }) {
           const closed = item.state === 'done' || item.state === 'skipped' || item.state === 'missed'
           return (
             <li key={item.key} className="flex h-9 items-center gap-2.5 text-sm">
-              <AppIcon app={item.source === 'bill' ? 'cash' : 'fit'} size={18} />
+              {item.source === 'calendar' ? (
+                <CalendarDays size={18} className="shrink-0 text-ink-2" aria-label="Agenda" />
+              ) : (
+                <AppIcon app={item.source === 'bill' ? 'cash' : 'fit'} size={18} />
+              )}
               <span className={cx('min-w-0 flex-1 truncate', closed && 'text-muted', item.state === 'skipped' && 'line-through')}>{item.text}</span>
               <span className={cx('shrink-0 tabular-nums', item.state === 'late' ? 'font-medium text-critical' : 'text-ink-2')}>
                 {item.state === 'late' ? 'atrasada' : item.state === 'done' ? (item.source === 'bill' ? 'paga' : 'feito') : (item.time ?? item.detail)}

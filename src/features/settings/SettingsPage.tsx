@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { Card, Page } from '../../components/ui'
 import { AppUpdateCard } from '../../ota/AppUpdateCard'
 import { AppearanceCard } from './AppearanceCard'
+import { CalendarCard } from './CalendarCard'
 import { HolidaysCard } from './HolidaysCard'
 import { JournalCard } from './JournalCard'
 import { RemindersCard } from './RemindersCard'
@@ -34,6 +35,7 @@ export default function SettingsPage() {
       <JournalCard />
       <AppearanceCard />
       <RemindersCard />
+      <CalendarCard />
       <VibrationCard />
       <HolidaysCard />
       <AppUpdateCard />

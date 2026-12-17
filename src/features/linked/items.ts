@@ -3,6 +3,7 @@
 import type { DayKey } from '../../db/types'
 import { shiftDay, weekStart } from '../../lib/dates'
 import { monthOf } from '../../lib/months'
+import { calendarItems, type DeviceEvent } from '../calendar/events'
 import { formatMoney, occurrences, paymentId, paysItself, type CashBill, type CashBillPayment } from './bills'
 
 /** Which app a row comes from: NoneFit (`records`) or NoneCash (`cash_records`). */
@@ -61,7 +62,8 @@ export type LinkedState = 'open' | 'done' | 'skipped' | 'missed' | 'late'
 /** A line the other apps put on a day's page. */
 export interface LinkedItem {
   key: string
-  source: 'workout' | 'habit' | 'bill'
+  /** NoneFit's workouts and habits, NoneCash's bills, the phone's calendar events. */
+  source: 'workout' | 'habit' | 'bill' | 'calendar'
   type: 'task' | 'event'
   text: string
   /** A few words after the text: the amount, "3/8 copos", "2×/semana". */
@@ -187,11 +189,19 @@ function workoutItems(day: DayKey, mirror: Mirror): LinkedItem[] {
   }))
 }
 
-const SOURCE_ORDER = { workout: 0, habit: 1, bill: 2 }
+const SOURCE_ORDER = { calendar: 0, workout: 1, habit: 2, bill: 3 }
 
-/** Everything the other apps put on a day: by time, and those without one after, workouts, habits, bills. */
-export function linkedItems(day: DayKey, today: DayKey, mirror: Mirror): LinkedItem[] {
-  const items = [...workoutItems(day, mirror), ...habitItems(day, today, mirror), ...billItems(day, today, mirror)]
+/**
+ * Everything the other apps put on a day: by time, and those without one after, calendar events,
+ * workouts, habits, bills. The phone's calendar events come in `events` (none outside the Android app).
+ */
+export function linkedItems(day: DayKey, today: DayKey, mirror: Mirror, events: DeviceEvent[] = []): LinkedItem[] {
+  const items = [
+    ...calendarItems(events, day, mirror.agenda.get(day) ?? []),
+    ...workoutItems(day, mirror),
+    ...habitItems(day, today, mirror),
+    ...billItems(day, today, mirror),
+  ]
   const at = (item: LinkedItem) => item.time ?? '99:99'
   return items
     .map((item, index) => ({ item, index }))
