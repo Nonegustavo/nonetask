@@ -21,7 +21,7 @@ const KIND_NAME: Record<Kind, string> = { photo: 'Fotos', audio: 'Áudios', draw
  * it is where an attachment is chosen (a tap picks it); without, a tap opens it. "Novo" adds one: a
  * photo (camera or gallery), an audio (recorded or a file) or a drawing.
  */
-export function MediaLibrary({ onPick, only }: { onPick?: (media: Media) => void; only?: Kind }) {
+export function MediaLibrary({ onPick, only, pickVerb = 'Anexar' }: { onPick?: (media: Media) => void; only?: Kind; pickVerb?: string }) {
   const rows = useLiveQuery(async () => libraryOrder(await db.media.toArray()), [])
   const toast = useToast()
   const [kind, setKind] = useState<Kind | 'all'>(only ?? 'all')
@@ -73,7 +73,7 @@ export function MediaLibrary({ onPick, only }: { onPick?: (media: Media) => void
               <button
                 type="button"
                 onClick={() => (onPick ? onPick(media) : setViewing(media))}
-                aria-label={onPick ? `Anexar ${mediaName(media)}` : `Abrir ${mediaName(media)}`}
+                aria-label={onPick ? `${pickVerb} ${mediaName(media)}` : `Abrir ${mediaName(media)}`}
                 className="block w-full overflow-hidden rounded-lg border border-line transition hover:border-accent-ink/60 active:scale-95"
               >
                 <MediaThumb media={media} className="aspect-square w-full" />

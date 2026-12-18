@@ -200,11 +200,13 @@ export type Attachment =
   | { kind: 'collection'; id: string }
   | { kind: 'media'; id: string }
 
-/** A pen stroke of a drawing: its color ('ink' follows the theme), width and points x0,y0,x1,y1… on the page. */
+/** A pen stroke of a drawing (or a line, rectangle or ellipse): its color ('ink' follows the theme), width and points x0,y0,x1,y1… on the page. */
 export interface Stroke {
   color: string
   width: number
   points: number[]
+  /** A shape instead of a free line, through its two corners (or ends) x0,y0,x1,y1. */
+  shape?: 'line' | 'rect' | 'ellipse'
 }
 
 /** What a drawing keeps: its strokes, on a page of 1000×1000, plain or dotted. */
@@ -256,6 +258,8 @@ export interface Collection extends Synced {
   hint?: string
   /** Offered as a model when a collection is started: a new one copies its bullets, habits and hint. */
   template?: boolean
+  /** What's done is left off its page, on its own (the day pages have their own choice). */
+  hideDone?: true
 }
 
 /** A column of a tracker. */

@@ -83,7 +83,7 @@ export async function createCollection(title: string, model?: CollectionModel, d
 /** Changes a collection's other fields: a tracker's habits and marks, its hint, whether it is a model. */
 export async function updateCollection(
   id: string,
-  fields: Partial<Pick<Collection, 'habits' | 'ticks' | 'hint' | 'template' | 'kind'>>,
+  fields: Partial<Pick<Collection, 'habits' | 'ticks' | 'hint' | 'template' | 'kind' | 'hideDone'>>,
   database: NoneTaskDB = db,
 ): Promise<void> {
   await database.collections.update(id, { ...fields, updatedAt: Date.now(), dirty: 1 })

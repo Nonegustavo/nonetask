@@ -6,6 +6,7 @@ import { Button, IconButton, Page, Select, SkeletonLines, TextInput, cx } from '
 import { db } from '../../db/schema'
 import type { Collection } from '../../db/types'
 import { DrawingSheet } from '../drawing/DrawingSheet'
+import { CoverLibrary } from './CoverLibrary'
 import { DrawingSvg } from '../drawing/DrawingSvg'
 import { archiveCollection, createCollection, indexOrder, moveCollection, openCounts, setCover } from './store'
 import { BUILT_IN, modelOf, type CollectionModel } from './templates'
@@ -202,6 +203,7 @@ export default function CollectionsPage() {
 
       {drawing && (
         <DrawingSheet
+          library={CoverLibrary}
           label={`Capa de ${drawing.title}`}
           drawing={drawing.cover}
           onClose={() => setDrawing(undefined)}

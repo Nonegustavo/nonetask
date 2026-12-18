@@ -59,6 +59,7 @@ export function LineEditor({
   onSubmitMany,
   onClose,
   focusTick,
+  focusType,
 }: {
   start: LineStart
   depth: number
@@ -75,8 +76,10 @@ export function LineEditor({
   /** Editing: the line was left (`keep`: with what it says now, or without it, for Esc; `next`: by Enter,
    * so a new line opens under it). */
   onClose?: (quick: QuickEntry | undefined, keep: boolean, next?: boolean) => void
-  /** Each time it changes, the line takes the keyboard (a bullet above was left with Enter). */
+  /** Each time it changes, the line takes the keyboard (a bullet above was left with Enter)… */
   focusTick?: number
+  /** …as this kind of bullet, when it isn't a task (a new note after a note). */
+  focusType?: EntryType
 }) {
   const settings = useSettings()
   const extra = extraSymbols(signifiersOf(settings))
@@ -111,8 +114,15 @@ export function LineEditor({
   }, [text, picked, attach.length])
 
   // Asked to take the keyboard (the bullet above was left with Enter).
+  const asked = useRef({ focusType, text })
+  asked.current = { focusType, text }
   useEffect(() => {
     if (!focusTick) return
+    const { focusType, text } = asked.current
+    if (focusType && focusType !== 'task' && !text) {
+      setPicked(focusType)
+      setKindTaken(true)
+    }
     input.current?.focus({ preventScroll: true })
     form.current?.scrollIntoView({ block: 'nearest' })
   }, [focusTick])

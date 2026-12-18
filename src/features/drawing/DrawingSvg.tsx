@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { cx } from '../../components/ui'
 import type { Drawing } from '../../db/types'
-import { PAGE, strokeColor, strokePath } from './drawing'
+import { PAGE, strokeColor, shapePath } from './drawing'
 
 /** A drawing as it was saved, scaled to its box (a collection's cover, an attachment). */
 export function DrawingSvg({ drawing, className, label = 'Desenho' }: { drawing: Drawing; className?: string; label?: string }) {
@@ -19,7 +19,7 @@ export function DrawingSvg({ drawing, className, label = 'Desenho' }: { drawing:
         </>
       )}
       {drawing.strokes.map((stroke, index) => (
-        <path key={index} d={strokePath(stroke.points)} fill="none" stroke={strokeColor(stroke.color)} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round" />
+        <path key={index} d={shapePath(stroke)} fill="none" stroke={strokeColor(stroke.color)} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round" />
       ))}
     </svg>
   )

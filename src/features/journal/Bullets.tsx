@@ -6,7 +6,7 @@ import { useGridSnap } from '../../components/gridSnap'
 import { SkeletonLines, cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import { db } from '../../db/schema'
-import type { Entry, Place } from '../../db/types'
+import type { Entry, EntryType, Place } from '../../db/types'
 import { formatDay } from '../../lib/dates'
 import { monthLabel } from '../../lib/months'
 import { feedback } from '../../lib/haptics'
@@ -21,6 +21,7 @@ import { Formatted } from './Formatted'
 import { tagLink } from './tags'
 import { Sign, signShape } from './Sign'
 import { fullIndex, useReorder, type Dragging } from './reorder'
+import { useSwapMotion } from './swapMotion'
 import { addEntry, addEntryAt, editEntry, indentEntry, nudgeEntry, outdentEntry, reorderEntry } from './store'
 
 /** The next empty line of a page, where new bullets are written. */
@@ -48,17 +49,33 @@ interface Writer {
  * it). The square before the sign puts a signifier on it. With `adder`, the page's next empty line comes
  * after them, and it can be moved among them (Tab, Page Up, Page Down) to write a bullet anywhere.
  */
-export function Bullets({ page, entries, empty, adder }: { page: JournalPage; entries: Entry[] | undefined; empty?: string; adder?: Adder }) {
+export function Bullets({
+  page,
+  entries,
+  empty,
+  adder,
+  hideDone: hideDoneHere,
+}: {
+  page: JournalPage
+  entries: Entry[] | undefined
+  empty?: string
+  adder?: Adder
+  /** Whether what's done is left off this page; without it, as the day pages have it (Ajustes). */
+  hideDone?: boolean
+}) {
   const [sheet, setSheet] = useState<{ id: string; draft?: QuickEntry }>()
   const [editing, setEditing] = useState<string>()
   const [marking, setMarking] = useState<string>()
   const [acting, setActing] = useState<string>()
   const key = pageKey(page)
   const [writerState, setWriter] = useState<Writer>({ page: key, depth: 0 })
-  // Bumped when a bullet opened on the page is left with Enter: the empty line, now under it, takes the keyboard.
-  const [writerFocus, setWriterFocus] = useState(0)
+  // Bumped when a bullet opened on the page is left with Enter: the empty line, now under it, takes the
+  // keyboard, as the same kind of bullet (a note after a note).
+  const [writerFocus, setWriterFocus] = useState<{ tick: number; type?: EntryType }>({ tick: 0 })
   const writer: Writer = writerState.page === key ? writerState : { page: key, depth: 0 }
-  const { staleAfter, hideDone } = useSettings()
+  const settings = useSettings()
+  const { staleAfter } = settings
+  const hideDone = hideDoneHere ?? settings.hideDone
   const titles = useLiveQuery(async () => new Map((await db.collections.toArray()).map((c) => [c.id, c.title])), [])
   const all = entries ? pageLines(entries) : []
   const lines = hideDone ? hideDoneLines(all) : all
@@ -71,6 +88,14 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
       setSheet({ id })
     },
   )
+  // The lines that change places with Avançar, Recuar, Subir and Descer glide there.
+  const swap = useSwapMotion(list)
+  const gliding = (go: (() => void) | undefined) =>
+    go &&
+    (() => {
+      swap()
+      go()
+    })
   // Where the empty line is among the lines shown. While the bullet just written isn't on the page yet,
   // it stays where it was.
   const lastAt = useRef(lines.length)
@@ -95,8 +120,8 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
   const writerMoves: LineMoves = {
     indent: place.depth < range.most ? () => setWriter({ ...writer, depth: place.depth + 1 }) : undefined,
     outdent: place.depth > range.least ? () => setWriter({ ...writer, depth: place.depth - 1 }) : undefined,
-    up: at > 0 ? () => setWriter({ page: key, after: writerAfter(at - 1), depth: place.depth }) : undefined,
-    down: at < lines.length ? () => setWriter({ page: key, after: writerAfter(at + 1), depth: place.depth }) : undefined,
+    up: gliding(at > 0 ? () => setWriter({ page: key, after: writerAfter(at - 1), depth: place.depth }) : undefined),
+    down: gliding(at < lines.length ? () => setWriter({ page: key, after: writerAfter(at + 1), depth: place.depth }) : undefined),
   }
   const write = (quick: QuickEntry) => {
     // At the end and at the top level: written at the end of the page, as always.
@@ -116,8 +141,10 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
     for (const quick of quicks) afterId = (await addEntryAt(page, quick, place.parentId, afterId)).id
     setWriter((now) => (now.page === key && now.after !== undefined ? { ...now, after: afterId, depth: place.depth } : now))
   }
+  // Always the same element (by its key), wherever it sits among the lines, so what's being written
+  // stays when it moves.
   const writerLine = adder && (
-    <li key="writer">
+    <li key="writer" data-writer="">
       <LineEditor
         key={key}
         start={{ type: 'task', text: '', marks: [] }}
@@ -128,7 +155,8 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
         where={`${at}:${place.depth}`}
         onSubmit={write}
         onSubmitMany={(quicks) => void writeMany(quicks)}
-        focusTick={writerFocus}
+        focusTick={writerFocus.tick}
+        focusType={writerFocus.type}
       />
     </li>
   )
@@ -140,8 +168,8 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
     return {
       indent: indent(entries, entry.id) ? () => void indentEntry(page, entry.id) : undefined,
       outdent: entry.parentId && onPage ? () => void outdentEntry(page, entry.id) : undefined,
-      up: index > 0 ? () => void nudgeEntry(page, entry.id, -1) : undefined,
-      down: index >= 0 && index < siblings.length - 1 ? () => void nudgeEntry(page, entry.id, 1) : undefined,
+      up: gliding(index > 0 ? () => void nudgeEntry(page, entry.id, -1) : undefined),
+      down: gliding(index >= 0 && index < siblings.length - 1 ? () => void nudgeEntry(page, entry.id, 1) : undefined),
     }
   }
   const finishEdit = (entry: Entry, quick: QuickEntry | undefined, keep: boolean, next?: boolean, depth = 0) => {
@@ -154,7 +182,7 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
     // bullets of its own shown).
     if (next && keep && adder) {
       setWriter({ page: key, after: entry.id, depth })
-      setWriterFocus((n) => n + 1)
+      setWriterFocus((now) => ({ tick: now.tick + 1, type: (quick ?? entry).type }))
     }
   }
 
@@ -165,7 +193,7 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
       {(lines.length > 0 || writerLine) && (
         // Hold a line to lift it, then drag it up or down among the lines under the same parent.
         <ul ref={list} className="relative">
-          {rows.flatMap(({ entry, depth }, i) => [
+          {[...rows.flatMap(({ entry, depth }, i) => [
             ...(i === at && writerLine ? [writerLine] : []),
             editing === entry.id ? (
               <li key={entry.id} data-entry-id={entry.id}>
@@ -195,8 +223,8 @@ export function Bullets({ page, entries, empty, adder }: { page: JournalPage; en
                 lifted={dragging?.id === entry.id ? dragging : undefined}
               />
             ),
-          ])}
-          {at >= rows.length && writerLine}
+          ]),
+            ...(at >= rows.length && writerLine ? [writerLine] : [])]}
           {dragging && (
             <li
               aria-hidden

@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Paintbrush, Pencil, Trash2 } from 'lucide-react'
+import { Eye, EyeOff, Paintbrush, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { Confirm, Modal } from '../../components/Modal'
@@ -10,6 +10,7 @@ import { db } from '../../db/schema'
 import { Bullets } from '../journal/Bullets'
 import { CopyPageButton } from '../journal/CopyPageButton'
 import { DrawingSheet } from '../drawing/DrawingSheet'
+import { CoverLibrary } from './CoverLibrary'
 import { Backlinks } from './Backlinks'
 import { deleteCollection, renameCollection, restoreCollection, setCover, updateCollection } from './store'
 import { TrackerGrid } from './TrackerGrid'
@@ -41,6 +42,14 @@ export default function CollectionPage() {
       actions={
         <>
           <CopyPageButton page={{ log: 'collection', collection: id }} title={collection?.title ?? ''} />
+          {/* Done tasks and events: shown (crossed) or left off the page, as on the days. */}
+          <IconButton
+            label={collection?.hideDone ? 'Mostrar concluídas' : 'Ocultar concluídas'}
+            aria-pressed={!!collection?.hideDone}
+            onClick={() => void updateCollection(id, { hideDone: collection?.hideDone ? undefined : true })}
+          >
+            {collection?.hideDone ? <EyeOff size={19} /> : <Eye size={19} />}
+          </IconButton>
           <IconButton label="Desenhar a capa" onClick={() => setDrawing(true)}>
             <Paintbrush size={19} />
           </IconButton>
@@ -61,12 +70,19 @@ export default function CollectionPage() {
     >
       <article className="paper flex-1" aria-label={collection?.title ?? 'Coleção'}>
         {collection?.kind === 'tracker' && <TrackerGrid collection={collection} />}
-        <Bullets page={{ log: 'collection', collection: id }} entries={entries} empty="" adder={{ placeholder: collection?.hint ?? 'Escreva aqui…' }} />
+        <Bullets
+          page={{ log: 'collection', collection: id }}
+          entries={entries}
+          empty=""
+          adder={{ placeholder: collection?.hint ?? 'Escreva aqui…' }}
+          hideDone={!!collection?.hideDone}
+        />
         <Backlinks id={id} />
       </article>
 
       {drawing && collection && (
         <DrawingSheet
+          library={CoverLibrary}
           label={`Capa de ${collection.title}`}
           drawing={collection.cover}
           onClose={() => setDrawing(false)}

@@ -39,10 +39,61 @@ export function addPoint(points: number[], x: number, y: number, minGap = 2): nu
   return [...points, px, py]
 }
 
+/** The SVG path of a stroke: its free line, or the line, rectangle or ellipse between its two corners. */
+export function shapePath(stroke: Stroke): string {
+  const p = stroke.points
+  if (!stroke.shape || p.length < 4) return strokePath(p)
+  const [x0, y0, x1, y1] = p
+  if (stroke.shape === 'line') return `M${x0} ${y0}L${x1} ${y1}`
+  if (stroke.shape === 'rect') return `M${x0} ${y0}H${x1}V${y1}H${x0}Z`
+  const rx = Math.abs(x1 - x0) / 2
+  const ry = Math.abs(y1 - y0) / 2
+  const cx = (x0 + x1) / 2
+  const cy = (y0 + y1) / 2
+  return `M${cx - rx} ${cy}A${rx} ${ry} 0 1 0 ${cx + rx} ${cy}A${rx} ${ry} 0 1 0 ${cx - rx} ${cy}Z`
+}
+
+/** The points a stroke runs through, a shape's outline included (closed for a rectangle or an ellipse). */
+function outline(stroke: Stroke): number[] {
+  const p = stroke.points
+  if (!stroke.shape || p.length < 4) return p
+  const [x0, y0, x1, y1] = p
+  if (stroke.shape === 'line') return [x0, y0, x1, y1]
+  if (stroke.shape === 'rect') return [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0]
+  const cx = (x0 + x1) / 2
+  const cy = (y0 + y1) / 2
+  const rx = Math.abs(x1 - x0) / 2
+  const ry = Math.abs(y1 - y0) / 2
+  const out: number[] = []
+  for (let i = 0; i <= 32; i++) {
+    const a = (i / 32) * Math.PI * 2
+    out.push(cx + rx * Math.cos(a), cy + ry * Math.sin(a))
+  }
+  return out
+}
+
+/** Whether a finger at (x, y) takes hold of the stroke to move it: on its line, or inside a rectangle or an ellipse. */
+export function grabs(stroke: Stroke, x: number, y: number, radius: number): boolean {
+  if (touches(stroke, x, y, radius)) return true
+  if ((stroke.shape !== 'rect' && stroke.shape !== 'ellipse') || stroke.points.length < 4) return false
+  const [x0, y0, x1, y1] = stroke.points
+  const inBox = x >= Math.min(x0, x1) && x <= Math.max(x0, x1) && y >= Math.min(y0, y1) && y <= Math.max(y0, y1)
+  if (stroke.shape === 'rect' || !inBox) return inBox
+  const rx = Math.abs(x1 - x0) / 2
+  const ry = Math.abs(y1 - y0) / 2
+  if (rx === 0 || ry === 0) return false
+  return ((x - (x0 + x1) / 2) / rx) ** 2 + ((y - (y0 + y1) / 2) / ry) ** 2 <= 1
+}
+
+/** The stroke moved by (dx, dy), on whole units. */
+export function moveStroke(stroke: Stroke, dx: number, dy: number): Stroke {
+  return { ...stroke, points: stroke.points.map((v, i) => Math.round(v + (i % 2 === 0 ? dx : dy))) }
+}
+
 /** Whether the eraser at (x, y), of this radius, touches the stroke. */
 export function touches(stroke: Stroke, x: number, y: number, radius: number): boolean {
   const reach = radius + stroke.width / 2
-  const p = stroke.points
+  const p = outline(stroke)
   if (p.length === 2) return Math.hypot(p[0] - x, p[1] - y) <= reach
   for (let i = 0; i + 3 < p.length; i += 2) {
     if (distanceToSegment(x, y, p[i], p[i + 1], p[i + 2], p[i + 3]) <= reach) return true

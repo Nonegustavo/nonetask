@@ -1,18 +1,34 @@
-import { Eraser, Grip, Redo2, Square, Trash2, Undo2, X } from 'lucide-react'
-import { useRef, useState, type PointerEvent } from 'react'
+import { Circle, Eraser, Grip, Images, Move, Pencil, RectangleHorizontal, Redo2, Slash, Square, Trash2, Undo2, X } from 'lucide-react'
+import { useRef, useState, type ComponentType, type PointerEvent } from 'react'
 import { Button, IconButton, cx } from '../../components/ui'
 import type { Drawing, Stroke } from '../../db/types'
-import { PAGE, PEN_COLORS, PEN_WIDTHS, addPoint, strokeColor, strokePath, touches } from './drawing'
+import { PAGE, PEN_COLORS, PEN_WIDTHS, addPoint, grabs, moveStroke, shapePath, strokeColor, touches } from './drawing'
 import { FullScreen } from '../../components/FullScreen'
 
-type Tool = 'pen' | 'eraser'
+type Shape = NonNullable<Stroke['shape']>
+type Tool = 'pen' | Shape | 'move' | 'eraser'
+
+/** The tools at the bottom, in order: those that draw take the chosen color and thickness. */
+const TOOLS: { tool: Tool; label: string; icon: typeof Pencil }[] = [
+  { tool: 'pen', label: 'Caneta', icon: Pencil },
+  { tool: 'line', label: 'Linha', icon: Slash },
+  { tool: 'rect', label: 'Retângulo', icon: RectangleHorizontal },
+  { tool: 'ellipse', label: 'Elipse', icon: Circle },
+  { tool: 'move', label: 'Mover', icon: Move },
+  { tool: 'eraser', label: 'Borracha', icon: Eraser },
+]
+const draws = (tool: Tool) => tool !== 'move' && tool !== 'eraser'
+
+/** A list of drawings to pick one from (the attachments' library), opened over the sheet. */
+export type DrawingLibrary = ComponentType<{ onPick: (drawing: Drawing) => void; onClose: () => void }>
 
 /**
- * Drawing with a finger or a pen, on a page of its own: colors, thickness, an eraser that takes whole
- * lines, undo and redo. Saved as lines (small, and it can be changed later), not as a picture. The
+ * Drawing with a finger or a pen, on a page of its own: colors, thickness, lines, rectangles and
+ * ellipses, moving what was drawn, an eraser that takes whole lines, undo and redo. With a library,
+ * a drawing of the attachments can be brought in to start from. Saved as lines (small, and it can be changed later), not as a picture. The
  * same as NoneNote's, for a collection's cover and the drawings of the attachments.
  */
-export function DrawingSheet({ drawing, label = 'Desenho', onSave, onClose }: { drawing?: Drawing; label?: string; onSave: (drawing: Drawing) => void; onClose: () => void }) {
+export function DrawingSheet({ drawing, label = 'Desenho', library: Library, onSave, onClose }: { drawing?: Drawing; label?: string; library?: DrawingLibrary; onSave: (drawing: Drawing) => void; onClose: () => void }) {
   const [strokes, setStrokes] = useState<Stroke[]>(drawing?.strokes ?? [])
   const [undone, setUndone] = useState<Stroke[][]>([])
   const [history, setHistory] = useState<Stroke[][]>([])
@@ -24,6 +40,9 @@ export function DrawingSheet({ drawing, label = 'Desenho', onSave, onClose }: { 
   const svg = useRef<SVGSVGElement>(null)
   const pointer = useRef<number>(undefined)
   const erasedThisMove = useRef(false)
+  // The stroke being moved: which one, where the finger took it, and the drawing before the move.
+  const moving = useRef<{ index: number; x: number; y: number; before: Stroke[]; moved: boolean }>(undefined)
+  const [picking, setPicking] = useState(false)
 
   const commit = (next: Stroke[]) => {
     setHistory((h) => [...h, strokes])
@@ -53,6 +72,18 @@ export function DrawingSheet({ drawing, label = 'Desenho', onSave, onClose }: { 
     if (tool === 'eraser') {
       erasedThisMove.current = false
       erase(x, y)
+    } else if (tool === 'move') {
+      // The topmost line under the finger, a little generous so a thin one is easy to take.
+      let index = -1
+      for (let i = strokes.length - 1; i >= 0; i--) {
+        if (grabs(strokes[i], x, y, 24)) {
+          index = i
+          break
+        }
+      }
+      moving.current = index < 0 ? undefined : { index, x, y, before: strokes, moved: false }
+    } else if (tool !== 'pen') {
+      setLive({ color, width, shape: tool, points: [Math.round(x), Math.round(y), Math.round(x), Math.round(y)] })
     } else {
       // A pen presses lighter or harder; a finger draws at the chosen thickness.
       setLive({ color, width, points: addPoint([], x, y) })
@@ -67,6 +98,19 @@ export function DrawingSheet({ drawing, label = 'Desenho', onSave, onClose }: { 
       for (const sample of points) erase(...at(sample as unknown as PointerEvent))
       return
     }
+    if (tool === 'move') {
+      const grip = moving.current
+      if (!grip) return
+      const [x, y] = at(event)
+      grip.moved = true
+      setStrokes(grip.before.map((stroke, i) => (i === grip.index ? moveStroke(stroke, x - grip.x, y - grip.y) : stroke)))
+      return
+    }
+    if (tool !== 'pen') {
+      const [x, y] = at(event)
+      setLive((current) => (current ? { ...current, points: [current.points[0], current.points[1], Math.round(x), Math.round(y)] } : current))
+      return
+    }
     setLive((current) => {
       if (!current) return current
       let next = current.points
@@ -78,7 +122,15 @@ export function DrawingSheet({ drawing, label = 'Desenho', onSave, onClose }: { 
   const up = (event: PointerEvent<SVGSVGElement>) => {
     if (event.pointerId !== pointer.current) return
     pointer.current = undefined
-    if (live && live.points.length > 0) commit([...strokes, live])
+    const grip = moving.current
+    moving.current = undefined
+    if (grip?.moved) {
+      setHistory((h) => [...h, grip.before])
+      setUndone([])
+    }
+    // A shape of no size (a tap) is left out.
+    const flat = live?.shape && live.points[0] === live.points[2] && live.points[1] === live.points[3]
+    if (live && live.points.length > 0 && !flat) commit([...strokes, live])
     setLive(undefined)
   }
 
@@ -113,6 +165,11 @@ export function DrawingSheet({ drawing, label = 'Desenho', onSave, onClose }: { 
           <IconButton label="Limpar tudo" onClick={() => strokes.length > 0 && commit([])} disabled={strokes.length === 0}>
             <Trash2 size={20} />
           </IconButton>
+          {Library && (
+            <IconButton label="Usar um desenho dos anexos" onClick={() => setPicking(true)}>
+              <Images size={20} />
+            </IconButton>
+          )}
           <IconButton label={background === 'dots' ? 'Papel liso' : 'Papel pontilhado'} onClick={() => setBackground(background === 'dots' ? 'plain' : 'dots')}>
             {background === 'dots' ? <Square size={20} /> : <Grip size={20} />}
           </IconButton>
@@ -146,7 +203,7 @@ export function DrawingSheet({ drawing, label = 'Desenho', onSave, onClose }: { 
             </>
           )}
           {[...strokes, ...(live ? [live] : [])].map((stroke, index) => (
-            <path key={index} d={strokePath(stroke.points)} fill="none" stroke={strokeColor(stroke.color)} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round" />
+            <path key={index} d={shapePath(stroke)} fill="none" stroke={strokeColor(stroke.color)} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round" />
           ))}
         </svg>
       </div>
@@ -158,13 +215,13 @@ export function DrawingSheet({ drawing, label = 'Desenho', onSave, onClose }: { 
               key={c}
               type="button"
               role="radio"
-              aria-checked={tool === 'pen' && color === c}
+              aria-checked={draws(tool) && color === c}
               aria-label={c === 'ink' ? 'Tinta' : `Cor ${c}`}
               onClick={() => {
                 setColor(c)
-                setTool('pen')
+                if (!draws(tool)) setTool('pen')
               }}
-              className={cx('size-8 rounded-full border-2 transition active:scale-90', tool === 'pen' && color === c ? 'border-accent-ink scale-110' : 'border-transparent')}
+              className={cx('size-8 rounded-full border-2 transition active:scale-90', draws(tool) && color === c ? 'border-accent-ink scale-110' : 'border-transparent')}
             >
               <span className="block size-full rounded-full border border-line" style={{ background: strokeColor(c) }} />
             </button>
@@ -180,18 +237,33 @@ export function DrawingSheet({ drawing, label = 'Desenho', onSave, onClose }: { 
               aria-label={`Espessura ${w}`}
               onClick={() => {
                 setWidth(w)
-                setTool('pen')
+                if (!draws(tool)) setTool('pen')
               }}
-              className={cx('flex size-9 items-center justify-center rounded-xl transition', width === w && tool === 'pen' ? 'bg-surface-2' : '')}
+              className={cx('flex size-9 items-center justify-center rounded-xl transition', width === w && draws(tool) ? 'bg-surface-2' : '')}
             >
               <span className="rounded-full bg-ink" style={{ width: Math.max(4, w / 1.5), height: Math.max(4, w / 1.5) }} />
             </button>
           ))}
-          <IconButton label="Borracha" onClick={() => setTool('eraser')} className={cx(tool === 'eraser' && 'bg-surface-2 text-accent-ink')} aria-pressed={tool === 'eraser'}>
-            <Eraser size={20} />
-          </IconButton>
+        </div>
+        <div className="flex items-center gap-1" role="radiogroup" aria-label="Ferramenta">
+          {TOOLS.map(({ tool: t, label: name, icon: Icon }) => (
+            <IconButton key={t} label={name} role="radio" aria-checked={tool === t} onClick={() => setTool(t)} className={cx(tool === t && 'bg-surface-2 text-accent-ink')}>
+              <Icon size={20} />
+            </IconButton>
+          ))}
         </div>
       </footer>
+      {Library && picking && (
+        <Library
+          onClose={() => setPicking(false)}
+          onPick={(picked) => {
+            // Brought in as one step, so Desfazer goes back to what was there.
+            commit(picked.strokes)
+            setBackground(picked.background ?? 'dots')
+            setPicking(false)
+          }}
+        />
+      )}
     </FullScreen>
   )
 }
