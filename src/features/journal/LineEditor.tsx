@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Check, Clock, CornerDownLeft, ListIndentDecrease, ListIndentIncrease, Mic, Paperclip, Plus, Bold, Italic, Underline } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useToast } from '../../components/Toast'
 import { cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import type { Attachment, EntryType } from '../../db/types'
@@ -8,6 +9,7 @@ import { AttachmentChips } from '../attachments/AttachmentChips'
 import { AttachSheet, ATTACH_TABS, type AttachTab } from '../attachments/AttachSheet'
 import { Dictation } from '../attachments/Dictation'
 import { canRecord } from '../attachments/recorder'
+import { addPhoto } from '../attachments/store'
 import { feedback } from '../../lib/haptics'
 import { leadingSigns, nextType, parseQuick, type QuickEntry } from './logic'
 import { Formatted } from './Formatted'
@@ -59,6 +61,7 @@ export function LineEditor({
   onSubmitMany,
   onClose,
   onLeave,
+  onAttachNow,
   focusTick,
   focusType,
 }: {
@@ -79,12 +82,15 @@ export function LineEditor({
   onClose?: (quick: QuickEntry | undefined, keep: boolean, next?: boolean) => void
   /** The next empty line was left (`back`: with nothing written, or with Esc), so it can go back to its place. */
   onLeave?: (back: boolean) => void
+  /** Editing: what is attached while editing goes on the bullet at once (an image pasted). */
+  onAttachNow?: (attachment: Attachment) => void
   /** Each time it changes, the line takes the keyboard (a bullet above was left with Enter)… */
   focusTick?: number
   /** …as this kind of bullet, when it isn't a task (a new note after a note). */
   focusType?: EntryType
 }) {
   const settings = useSettings()
+  const toast = useToast()
   const extra = extraSymbols(signifiersOf(settings))
   const [text, setText] = useState(start.text)
   const [picked, setPicked] = useState<EntryType>(start.type)
@@ -169,6 +175,28 @@ export function LineEditor({
     }
     if (lead.marks.length) setMarks((now) => [...new Set([...now, ...lead.marks])])
     setText(lead.rest)
+  }
+
+  // An image on the clipboard (a screenshot, a copied picture) pasted on the line is attached to it, as
+  // a photo of the attachments. Text on the clipboard is pasted as text, as always.
+  function paste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const images = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'))
+    if (images.length === 0 || event.clipboardData.getData('text/plain').trim()) return
+    event.preventDefault()
+    for (const image of images) {
+      // A screenshot comes as "image.png": it gets a name that says what it is.
+      const file = /^image\.\w+$/i.test(image.name) || !image.name ? new File([image], `Imagem colada.${image.type.split('/')[1] ?? 'png'}`, { type: image.type }) : image
+      addPhoto(file)
+        .then((media) => {
+          const attachment = { kind: 'media' as const, id: media.id }
+          feedback('add')
+          if (editing) {
+            onAttachNow?.(attachment)
+            toast({ message: 'Imagem anexada' })
+          } else setAttach((now) => [...now, attachment])
+        })
+        .catch((error: unknown) => toast({ message: error instanceof Error ? error.message : 'Não deu para colar a imagem' }))
+    }
   }
 
   function submit(event: FormEvent) {
@@ -363,11 +391,12 @@ export function LineEditor({
       {/* With formatting (**negrito**, *itálico*, __sublinhado__), the field's own letters turn clear and a copy
           under them shows the formatting with its symbols still there, faint; the caret and the selection
           stay the field's. */}
-      <span className="relative grid min-w-0 flex-1">
+      {/* With attachments, the field is as wide as its words and they come right after it. */}
+      <span className={cx('relative grid min-w-0', attach.length > 0 ? 'min-w-[3ch]' : 'flex-1')}>
         {/* The same text, unseen, under the field: it sets the field's height, so the field grows and
             shrinks with what's written. */}
         <span aria-hidden className="g-line invisible col-start-1 row-start-1 block min-w-0 text-base wrap-break-word whitespace-pre-wrap">
-          {text}{' '}
+          {text || (attach.length > 0 && !editing ? (picked === 'event' ? 'Evento…' : placeholder) : '')}{' '}
         </span>
         {formatted && (
           <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -382,6 +411,7 @@ export function LineEditor({
           value={text}
           onChange={(event) => change(event.target.value)}
           onKeyDown={keys}
+          onPaste={paste}
           placeholder={editing ? undefined : picked === 'event' ? 'Evento…' : placeholder}
           aria-label={editing ? 'Texto da anotação' : 'Nova anotação'}
           enterKeyHint="done"
@@ -397,7 +427,11 @@ export function LineEditor({
         />
       </span>
       {attach.length > 0 && (
-        <AttachmentChips attach={attach} onRemove={(index) => setAttach((now) => now.filter((_, i) => i !== index))} className="mr-1 h-(--g) shrink-0 flex-nowrap" />
+        <>
+          <AttachmentChips attach={attach} onRemove={(index) => setAttach((now) => now.filter((_, i) => i !== index))} className="mx-1 h-(--g) shrink-0 flex-nowrap" />
+          {/* The rest of the line still writes on it. */}
+          <span aria-hidden className="h-(--g) flex-1" onClick={() => input.current?.focus()} />
+        </>
       )}
       {!editing && (
         <button

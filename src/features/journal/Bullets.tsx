@@ -17,6 +17,7 @@ import { entryMarks } from './marks'
 import { MarkCell, MarkPicker } from './MarkControls'
 import { SignActions } from './SignActions'
 import { AttachmentChips } from '../attachments/AttachmentChips'
+import { attachTo } from '../attachments/store'
 import { Formatted } from './Formatted'
 import { tagLink } from './tags'
 import { Sign, signShape } from './Sign'
@@ -208,6 +209,7 @@ export function Bullets({
                   where={`${i}:${depth}:${entry.parentId ?? ''}`}
                   onSubmit={() => undefined}
                   onClose={(quick, keep, next) => finishEdit(entry, quick, keep, next, depth)}
+                  onAttachNow={(attachment) => void attachTo(entry.id, attachment)}
                 />
               </li>
             ) : (
@@ -316,6 +318,14 @@ function BulletRow({
       >
         {sign}
       </button>
+      {/* The words, and what is attached right after them, as part of the line (on the next row of
+          the grid when the words take the whole width). A tap beside them writes on the line too. */}
+      <span
+        className="flex min-w-0 flex-1 flex-wrap items-start"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) onEdit()
+        }}
+      >
       <button
         ref={content}
         type="button"
@@ -325,7 +335,7 @@ function BulletRow({
           if (tag) navigate(tagLink(tag))
           else onEdit()
         }}
-        className={cx('g-line min-w-0 rounded-md text-left hover:bg-surface-2', (entry.text || !entry.attach?.length) && 'flex-1', closed && 'text-muted')}
+        className={cx('g-line min-w-0 rounded-md text-left hover:bg-surface-2', !entry.attach?.length && 'flex-1', closed && 'text-muted')}
       >
         <LineText entry={entry} struck={cancelled} />
         {stale && (
@@ -340,13 +350,11 @@ function BulletRow({
           <Repeat size={13} aria-label="Repete" className="ml-1.5 inline align-[-1px] text-muted" />
         )}
       </button>
-      {/* What is attached, at the end of the line (a bullet with no words is only its attachments). */}
+      {/* What is attached, right after the words (a bullet with no words is only its attachments). */}
       {entry.attach && entry.attach.length > 0 && (
-        <AttachmentChips
-          attach={entry.attach}
-          className={cx('min-h-(--g) min-w-0', entry.text ? 'ml-1 max-w-[55%] shrink-0 justify-end' : 'flex-1')}
-        />
+        <AttachmentChips attach={entry.attach} className={cx('min-h-(--g) min-w-0', entry.text && 'ml-1')} />
       )}
+      </span>
     </li>
   )
 }
