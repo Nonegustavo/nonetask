@@ -205,6 +205,29 @@ export function pageLines(entries: Entry[]): Line[] {
   return lines
 }
 
+/** The lines left when the bullets under a folded one are put away (at any depth). */
+export function collapseLines(lines: Line[]): Line[] {
+  const out: Line[] = []
+  let under: number | undefined
+  for (const line of lines) {
+    if (under !== undefined && line.depth > under) continue
+    under = line.entry.collapsed ? line.depth : undefined
+    out.push(line)
+  }
+  return out
+}
+
+/** How many lines hang under each line that has any (at any depth), by its id. */
+export function insideCounts(lines: Line[]): Map<string, number> {
+  const counts = new Map<string, number>()
+  lines.forEach((line, i) => {
+    let j = i + 1
+    while (j < lines.length && lines[j].depth > line.depth) j++
+    if (j > i + 1) counts.set(line.entry.id, j - i - 1)
+  })
+  return counts
+}
+
 /**
  * The lines left when done bullets are hidden: a done task or event goes, and what hangs under it goes
  * with it (a note, a done task). It stays only when a task or an event under it is still not done: then

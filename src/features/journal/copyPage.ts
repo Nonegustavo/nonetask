@@ -1,6 +1,6 @@
 import { db } from '../../db/schema'
 import type { Entry } from '../../db/types'
-import { bulletSign, hideDoneLines, isOn, pageLines, type JournalPage } from './logic'
+import { bulletSign, collapseLines, hideDoneLines, isOn, pageLines, type JournalPage } from './logic'
 import { entryMarks } from './marks'
 
 /** What a bullet's attachments say in plain text, after it. */
@@ -30,7 +30,8 @@ export function pageText(
   hideDone = false,
 ): string {
   const all = pageLines(entries)
-  const lines = (hideDone ? hideDoneLines(all) : all).map(({ entry, depth }) => lineText(entry, depth, titles, media))
+  // As the page shows it: without what's folded away (and without what's done, when that's hidden).
+  const lines = collapseLines(hideDone ? hideDoneLines(all) : all).map(({ entry, depth }) => lineText(entry, depth, titles, media))
   return [title, '', ...lines, ...(reflection?.trim() ? ['', `Reflexão: ${reflection.trim()}`] : [])].join('\n').trimEnd() + '\n'
 }
 

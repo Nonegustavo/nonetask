@@ -1,4 +1,4 @@
-import { Repeat } from 'lucide-react'
+import { ChevronDown, ChevronRight, Repeat } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { useNavigate } from 'react-router'
@@ -12,7 +12,7 @@ import { monthLabel } from '../../lib/months'
 import { feedback } from '../../lib/haptics'
 import { EntrySheet } from './EntrySheet'
 import { LineEditor, type LineMoves } from './LineEditor'
-import { byOrder, hideDoneLines, indent, isStale, pageKey, pageLines, quickText, writerPlace, writerRange, type JournalPage, type Line, type QuickEntry } from './logic'
+import { byOrder, collapseLines, hideDoneLines, indent, insideCounts, isStale, pageKey, pageLines, quickText, writerPlace, writerRange, type JournalPage, type Line, type QuickEntry } from './logic'
 import { entryMarks } from './marks'
 import { MarkCell, MarkPicker } from './MarkControls'
 import { SignActions } from './SignActions'
@@ -23,7 +23,7 @@ import { tagLink } from './tags'
 import { Sign, signShape } from './Sign'
 import { fullIndex, useReorder, type Dragging } from './reorder'
 import { useSwapMotion } from './swapMotion'
-import { addEntry, addEntryAt, editEntry, indentEntry, nudgeEntry, outdentEntry, reorderEntry } from './store'
+import { addEntry, addEntryAt, editEntry, indentEntry, nudgeEntry, outdentEntry, reorderEntry, setCollapsed } from './store'
 
 /** The next empty line of a page, where new bullets are written. */
 export interface Adder {
@@ -79,7 +79,10 @@ export function Bullets({
   const hideDone = hideDoneHere ?? settings.hideDone
   const titles = useLiveQuery(async () => new Map((await db.collections.toArray()).map((c) => [c.id, c.title])), [])
   const all = entries ? pageLines(entries) : []
-  const lines = hideDone ? hideDoneLines(all) : all
+  const unfolded = hideDone ? hideDoneLines(all) : all
+  // What hangs under a folded bullet is put away; the bullet shows how many.
+  const lines = collapseLines(unfolded)
+  const inside = insideCounts(unfolded)
   const { list, dragging, start } = useReorder(
     lines,
     (id, index) => void reorderEntry(page, id, fullIndex(all, lines, id, index)),
@@ -125,6 +128,9 @@ export function Bullets({
     down: gliding(at < lines.length ? () => setWriter({ page: key, after: writerAfter(at + 1), depth: place.depth }) : undefined),
   }
   const write = (quick: QuickEntry) => {
+    // Written under a folded bullet: it opens, so what was written shows.
+    const parent = place.parentId && entries?.find((e) => e.id === place.parentId)
+    if (parent && parent.collapsed) void setCollapsed(parent.id, false)
     // At the end and at the top level: written at the end of the page, as always.
     if (writer.after === undefined && place.depth === 0) return void addEntry(page, quick)
     void addEntryAt(page, quick, place.parentId, place.afterId).then((row) => {
@@ -224,6 +230,8 @@ export function Bullets({
                 onMark={() => setMarking(entry.id)}
                 onSign={() => setActing(entry.id)}
                 onHold={(event) => start(event, entry, depth)}
+                inside={inside.get(entry.id)}
+                onFold={() => void setCollapsed(entry.id, !entry.collapsed)}
                 lifted={dragging?.id === entry.id ? dragging : undefined}
               />
             ),
@@ -258,6 +266,8 @@ function BulletRow({
   onMark,
   onSign,
   onHold,
+  inside,
+  onFold,
   lifted,
 }: {
   entry: Entry
@@ -270,6 +280,9 @@ function BulletRow({
   onMark: () => void
   onSign: () => void
   onHold: (event: PointerEvent<HTMLLIElement>) => void
+  /** How many bullets hang under it (none: it can't fold). */
+  inside?: number
+  onFold: () => void
   lifted?: Dragging
 }) {
   const closed = entry.status !== 'open'
@@ -355,6 +368,32 @@ function BulletRow({
         <AttachmentChips attach={entry.attach} className={cx('min-h-(--g) min-w-0', entry.text && 'ml-1')} />
       )}
       </span>
+      {/* A bullet with bullets under it folds them away; folded, it shows how many. */}
+      {inside !== undefined && (
+        <button
+          type="button"
+          aria-label={entry.collapsed ? `Abrir ${inside} dentro de ${entry.text}` : `Recolher o que está dentro de ${entry.text}`}
+          aria-expanded={!entry.collapsed}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={() => {
+            feedback('type')
+            onFold()
+          }}
+          className={cx(
+            'flex h-(--g) shrink-0 items-center gap-0.5 rounded-md px-1 text-xs tabular-nums hover:bg-surface-2',
+            entry.collapsed ? 'text-ink-2' : 'text-muted/50',
+          )}
+        >
+          {entry.collapsed ? (
+            <>
+              <ChevronRight size={14} aria-hidden />
+              {inside}
+            </>
+          ) : (
+            <ChevronDown size={14} aria-hidden />
+          )}
+        </button>
+      )}
     </li>
   )
 }

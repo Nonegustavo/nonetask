@@ -79,6 +79,10 @@ export const setStatus = (id: string, status: EntryStatus, database: NoneTaskDB 
     closedAt: status === 'done' || status === 'cancelled' ? Date.now() : undefined,
   }))
 
+/** Folds the bullets under a bullet away, or opens them again. */
+export const setCollapsed = (id: string, collapsed: boolean, database: NoneTaskDB = db) =>
+  mutate(database.entries, id, (entry) => ({ ...entry, collapsed: collapsed ? (true as const) : undefined }))
+
 /** Changes what a bullet says (its kind, signs and time come from the same rapid-logging line). */
 export const editEntry = (id: string, quick: QuickEntry, database: NoneTaskDB = db) =>
   mutate(database.entries, id, (entry) => ({

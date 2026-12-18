@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../db/types'
-import { bulletSign, futureMonths, hideDoneLines, indent, isStale, leadingSigns, migratingChildren, migration, nextType, outdent, pageLines, parseQuick, quickText, reviewQueue, stripTypeSign, writerPlace, writerRange } from './logic'
+import { bulletSign, collapseLines, futureMonths, hideDoneLines, insideCounts, indent, isStale, leadingSigns, migratingChildren, migration, nextType, outdent, pageLines, parseQuick, quickText, reviewQueue, stripTypeSign, writerPlace, writerRange } from './logic'
 
 let seq = 0
 const entry = (fields: Partial<Entry> = {}): Entry => ({
@@ -330,3 +330,19 @@ describe('signifiers in rapid logging', () => {
     expect(quickText({ type: 'event', text: 'Jantar', priority: true, marks: ['❤️'], time: '19:00' })).toBe('* ❤️ o 19:00 Jantar')
   })
 })
+
+describe('collapseLines', () => {
+  it('puts away everything under a folded bullet and counts what hangs under each one', () => {
+    const trip = entry({ order: 0, collapsed: true })
+    const bag = entry({ parentId: trip.id, order: 0 })
+    const coat = entry({ parentId: bag.id, order: 0 })
+    const other = entry({ order: 1 })
+    const lines = pageLines([trip, bag, coat, other])
+    expect(collapseLines(lines).map((l) => l.entry.id)).toEqual([trip.id, other.id])
+    const counts = insideCounts(lines)
+    expect(counts.get(trip.id)).toBe(2)
+    expect(counts.get(bag.id)).toBe(1)
+    expect(counts.has(other.id)).toBe(false)
+  })
+})
+

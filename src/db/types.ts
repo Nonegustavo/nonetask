@@ -159,6 +159,8 @@ export interface Entry extends Synced {
   movedTo?: Place
   /** The bullet this one hangs under, on the same page. */
   parentId?: string
+  /** The bullets under it are folded away (only the count shows). */
+  collapsed?: true
   /** Position among its siblings. */
   order: number
   /** The first bullet of a task that was migrated (copies point back to it). */
