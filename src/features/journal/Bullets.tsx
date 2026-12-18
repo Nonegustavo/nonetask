@@ -157,6 +157,8 @@ export function Bullets({
         onSubmitMany={(quicks) => void writeMany(quicks)}
         focusTick={writerFocus.tick}
         focusType={writerFocus.type}
+        // Left blank or with Esc: back to the end of the page, at its first level.
+        onLeave={(back) => back && setWriter((now) => (now.after === undefined && now.depth === 0 ? now : { page: key, depth: 0 }))}
       />
     </li>
   )

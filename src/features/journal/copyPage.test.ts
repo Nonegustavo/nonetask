@@ -30,4 +30,10 @@ describe('pageText', () => {
       ['Quarta', '', '* • Viagem', '  – levar casaco', '◦ 14:00 Dentista', '× Mercado', '• ~~Banco~~', '• Ler [https://example.com] [dia 20/12/2026]', '', 'Reflexão: Bom dia', ''].join('\n'),
     )
   })
+
+  it('leaves off what is done when the page hides it', () => {
+    const open = entry({ text: 'Ligar' })
+    const done = entry({ text: 'Mercado', status: 'done' })
+    expect(pageText('Quarta', [open, done], undefined, new Map(), new Map(), true)).toBe(['Quarta', '', '• Ligar', ''].join('\n'))
+  })
 })

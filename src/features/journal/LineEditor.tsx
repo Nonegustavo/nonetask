@@ -58,6 +58,7 @@ export function LineEditor({
   onSubmit,
   onSubmitMany,
   onClose,
+  onLeave,
   focusTick,
   focusType,
 }: {
@@ -76,6 +77,8 @@ export function LineEditor({
   /** Editing: the line was left (`keep`: with what it says now, or without it, for Esc; `next`: by Enter,
    * so a new line opens under it). */
   onClose?: (quick: QuickEntry | undefined, keep: boolean, next?: boolean) => void
+  /** The next empty line was left (`back`: with nothing written, or with Esc), so it can go back to its place. */
+  onLeave?: (back: boolean) => void
   /** Each time it changes, the line takes the keyboard (a bullet above was left with Enter)… */
   focusTick?: number
   /** …as this kind of bullet, when it isn't a task (a new note after a note). */
@@ -145,8 +148,11 @@ export function LineEditor({
         : {}),
   }
 
-  const current = useRef({ quick, onClose })
-  current.current = { quick, onClose }
+  const empty = !text.trim() && attach.length === 0
+  const current = useRef({ quick, onClose, onLeave, empty })
+  current.current = { quick, onClose, onLeave, empty }
+  // Esc on the next empty line: it goes back to its place when the keyboard leaves it.
+  const cancelled = useRef(false)
   useEffect(() => () => clearTimeout(leaving.current), [])
 
   function change(written: string) {
@@ -249,7 +255,10 @@ export function LineEditor({
       if (editing) {
         clearTimeout(leaving.current)
         onClose?.(undefined, false)
-      } else input.current?.blur()
+      } else {
+        cancelled.current = true
+        input.current?.blur()
+      }
     }
   }
 
@@ -281,12 +290,23 @@ export function LineEditor({
       onSubmit={submit}
       onFocus={() => {
         clearTimeout(leaving.current)
+        cancelled.current = false
         setFocused(true)
       }}
       onBlur={(event) => {
         if (form.current?.contains(event.relatedTarget as Node | null)) return
         setFocused(false)
-        if (!editing) return
+        if (!editing) {
+          // The next empty line left blank (or with Esc) goes back to the end of the page, at the left.
+          clearTimeout(leaving.current)
+          leaving.current = setTimeout(() => {
+            if (moving.current || choosing || dictating || attachingNow.current || form.current?.contains(document.activeElement)) return
+            const back = cancelled.current || current.current.empty
+            cancelled.current = false
+            current.current.onLeave?.(back)
+          }, 400)
+          return
+        }
         // Leaving a bullet keeps what it says. Not when the line only moved (it comes back to the
         // keyboard), nor while the signifiers are being picked.
         clearTimeout(leaving.current)

@@ -41,7 +41,7 @@ export default function CollectionPage() {
       back={{ to: '/colecoes', label: 'Coleções' }}
       actions={
         <>
-          <CopyPageButton page={{ log: 'collection', collection: id }} title={collection?.title ?? ''} />
+          <CopyPageButton page={{ log: 'collection', collection: id }} title={collection?.title ?? ''} hideDone={!!collection?.hideDone} />
           {/* Done tasks and events: shown (crossed) or left off the page, as on the days. */}
           <IconButton
             label={collection?.hideDone ? 'Mostrar concluídas' : 'Ocultar concluídas'}

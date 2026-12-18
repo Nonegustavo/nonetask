@@ -71,7 +71,7 @@ export default function TodayPage() {
       wide
       actions={
         <>
-          <CopyPageButton page={{ log: 'daily', date: day }} title={formatDay(day, "EEEE, d 'de' MMMM 'de' yyyy")} reflectionId={`day:${day}`} />
+          <CopyPageButton page={{ log: 'daily', date: day }} title={formatDay(day, "EEEE, d 'de' MMMM 'de' yyyy")} reflectionId={`day:${day}`} hideDone={!!hideDone} />
           <IconButton label="Procurar" onClick={() => navigate('/busca')}>
             <Search size={19} />
           </IconButton>
