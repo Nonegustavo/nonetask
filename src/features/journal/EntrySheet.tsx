@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, CornerDownRight, CornerUpLeft, Paperclip, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Copy, CornerDownRight, CornerUpLeft, Paperclip, Trash2, Undo2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Modal } from '../../components/Modal'
 import { useRemoveWithUndo } from '../../components/SwipeToDelete'
@@ -17,6 +17,7 @@ import { RepeatField } from './RepeatField'
 import { AttachmentChips } from '../attachments/AttachmentChips'
 import { AttachSheet } from '../attachments/AttachSheet'
 import { attachTo, detach } from '../attachments/store'
+import { copyBullet } from './copyPage'
 import { editEntry, editSeries, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, removeFromSeries, setEntryOptions, setStatus, type SeriesScope } from './store'
 import { reminderSetting } from '../reminders/native'
 import { aheadLabel } from '../reminders/plan'
@@ -270,6 +271,10 @@ export function EntrySheet({ page, entry, draft, onClose }: { page: JournalPage;
         </Button>
         <Button size="sm" variant="ghost" onClick={act(() => outdentEntry(page, entry.id))}>
           <CornerUpLeft size={16} /> Recuar
+        </Button>
+        {/* The bullet and every bullet under it, as text to paste anywhere. */}
+        <Button size="sm" variant="ghost" onClick={() => void copyBullet(page, entry.id).then((ok) => toast({ message: ok ? 'Bullet copiado' : 'Não deu para copiar' }))}>
+          <Copy size={16} /> Copiar
         </Button>
         <Button
           size="sm"

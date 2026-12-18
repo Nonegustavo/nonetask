@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../db/types'
-import { pageText } from './copyPage'
+import { bulletText, pageText } from './copyPage'
 
 let seq = 0
 const entry = (fields: Partial<Entry> = {}): Entry => ({
@@ -35,5 +35,14 @@ describe('pageText', () => {
     const open = entry({ text: 'Ligar' })
     const done = entry({ text: 'Mercado', status: 'done' })
     expect(pageText('Quarta', [open, done], undefined, new Map(), new Map(), true)).toBe(['Quarta', '', '• Ligar', ''].join('\n'))
+  })
+
+  it('copies one bullet with every bullet under it, from the left', () => {
+    const before = entry({ text: 'Antes' })
+    const trip = entry({ text: 'Viagem' })
+    const bag = entry({ type: 'note', text: 'mala', parentId: trip.id })
+    const coat = entry({ text: 'casaco', parentId: bag.id, status: 'done' })
+    const after = entry({ text: 'Depois' })
+    expect(bulletText(trip.id, [before, trip, bag, coat, after])).toBe(['• Viagem', '  – mala', '    × casaco', ''].join('\n'))
   })
 })

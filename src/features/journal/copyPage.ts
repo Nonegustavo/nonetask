@@ -30,16 +30,46 @@ export function pageText(
   hideDone = false,
 ): string {
   const all = pageLines(entries)
-  const lines = (hideDone ? hideDoneLines(all) : all).map(({ entry, depth }) => {
-    const marks = entryMarks(entry).join('')
-    const time = entry.time ? `${entry.time} ` : ''
-    const text = entry.status === 'cancelled' ? `~~${entry.text}~~` : entry.text
-    return `${'  '.repeat(depth)}${marks ? `${marks} ` : ''}${bulletSign(entry)} ${time}${text}${attachText(entry, titles, media)}`
-  })
+  const lines = (hideDone ? hideDoneLines(all) : all).map(({ entry, depth }) => lineText(entry, depth, titles, media))
   return [title, '', ...lines, ...(reflection?.trim() ? ['', `Reflexão: ${reflection.trim()}`] : [])].join('\n').trimEnd() + '\n'
 }
 
+/** One bullet as a line of text: two spaces for each level, its signifiers, its sign, its time and its words. */
+function lineText(entry: Entry, depth: number, titles: Map<string, string>, media: Map<string, string>): string {
+  const marks = entryMarks(entry).join('')
+  const time = entry.time ? `${entry.time} ` : ''
+  const text = entry.status === 'cancelled' ? `~~${entry.text}~~` : entry.text
+  return `${'  '.repeat(depth)}${marks ? `${marks} ` : ''}${bulletSign(entry)} ${time}${text}${attachText(entry, titles, media)}`
+}
+
+/** One bullet and every bullet under it (at any depth, done ones too), as text, starting at the left. */
+export function bulletText(id: string, entries: Entry[], titles: Map<string, string> = new Map(), media: Map<string, string> = new Map()): string {
+  const all = pageLines(entries)
+  const at = all.findIndex((line) => line.entry.id === id)
+  if (at < 0) return ''
+  const base = all[at].depth
+  let end = at + 1
+  while (end < all.length && all[end].depth > base) end++
+  return all
+    .slice(at, end)
+    .map(({ entry, depth }) => lineText(entry, depth - base, titles, media))
+    .join('\n') + '\n'
+}
+
 const MEDIA_NAME = { photo: 'foto', audio: 'áudio', drawing: 'desenho' } as const
+
+/** Copies a bullet with the bullets under it. Resolves false when the device didn't let it. */
+export async function copyBullet(page: JournalPage, id: string): Promise<boolean> {
+  const entries = (await db.entries.toArray()).filter((e) => isOn(e, page))
+  const titles = new Map((await db.collections.toArray()).map((c) => [c.id, c.title]))
+  const media = new Map((await db.media.toArray()).map((m) => [m.id, m.name || MEDIA_NAME[m.kind]]))
+  try {
+    await navigator.clipboard.writeText(bulletText(id, entries, titles, media))
+    return true
+  } catch {
+    return false
+  }
+}
 
 /**
  * Copies a page to the clipboard, as it is on the screen: with `hideDone`, without what's done (and
