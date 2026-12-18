@@ -9,7 +9,8 @@ import { db } from '../../db/schema'
 import type { Media } from '../../db/types'
 import { DrawingSheet } from '../drawing/DrawingSheet'
 import { MediaThumb } from './MediaThumb'
-import { Recorder } from './Recorder'
+// With the extension: on a disk that ignores case (Windows), './Recorder' finds recorder.ts first.
+import { Recorder } from './Recorder.tsx'
 import { addDrawing, addPhoto, deleteMedia, libraryOrder, mediaName, redraw, renameMedia } from './store'
 import { Viewer } from './Viewer'
 

@@ -1,6 +1,6 @@
 import { CalendarRange, Library, NotebookPen, RotateCcw, Search, Settings, type LucideIcon } from 'lucide-react'
 import { Suspense, useEffect } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { Link, Outlet, useLocation } from 'react-router'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useReviewCount } from '../db/hooks'
 import { db, SETTINGS_ID } from '../db/schema'
@@ -37,37 +37,53 @@ const DESK: Section[] = [
   { to: '/busca', label: 'Busca', icon: Search, tone: 'today' },
 ]
 
-const toneFor = (pathname: string): Tone =>
-  SECTIONS.find((s) => s.to !== '/' && (pathname === s.to || pathname.startsWith(`${s.to}/`)))?.tone ?? 'today'
+/** Screens reached from a section: its place stays lit in a menu that doesn't list them. */
+const CHILDREN: Record<string, string> = { '/busca': '/', '/lixeira': '/ajustes', '/anexos': '/ajustes' }
 
-/** How many bullets wait in the review, on the corner of its icon. */
-function Badge({ count }: { count: number }) {
+const under = (pathname: string, path: string) => (path === '/' ? pathname === '/' : pathname === path || pathname.startsWith(`${path}/`))
+
+/** Which place of a menu the screen at `pathname` belongs to: its own, else the section it is reached from. */
+function currentPlace(pathname: string, menu: Section[]): string | undefined {
+  const own = menu.find((section) => under(pathname, section.to))
+  return own?.to ?? CHILDREN[pathname]
+}
+
+const toneFor = (pathname: string): Tone => SECTIONS.find((s) => s.to !== '/' && under(pathname, s.to))?.tone ?? 'today'
+
+/** How many bullets wait in the review: `className` puts it on the corner of the icon, or at the end of the name's line. */
+function Badge({ count, className }: { count: number; className?: string }) {
   if (count === 0) return null
   return (
-    <span className="absolute -top-1 -right-1 min-w-4.5 rounded-full bg-accent px-1 text-center font-display text-[10px] leading-4.5 font-bold text-on-accent tabular-nums">
+    <span className={cx('min-w-4.5 rounded-full bg-accent px-1 text-center font-display text-[10px] leading-4.5 font-bold text-on-accent tabular-nums', className)}>
       {count > 99 ? '99+' : count}
     </span>
   )
 }
 
-/** One place of the computer's menu: its icon alone, the name on hover and for screen readers. */
-function DeskLink({ section: { to, label, icon: Icon }, badge }: { section: Section; badge?: number }) {
+/**
+ * One place of the computer's menu. On a wide window, its icon and its name; on a narrower one the icon alone,
+ * the name on hover and for screen readers.
+ */
+function DeskLink({ section: { to, label, icon: Icon }, active, badge }: { section: Section; active: boolean; badge?: number }) {
   return (
-    <NavLink
+    <Link
       to={to}
-      end={to === '/'}
+      aria-current={active ? 'page' : undefined}
       aria-label={badge ? `${label}, ${badge} para decidir` : label}
       title={label}
-      className={({ isActive }) =>
-        cx(
-          'relative flex size-11 items-center justify-center rounded-[10px] transition',
-          isActive ? 'bg-accent/18 text-accent-ink' : 'text-ink-2 hover:bg-surface hover:text-ink',
-        )
-      }
+      className={cx(
+        'flex size-11 shrink-0 items-center justify-center rounded-[10px] transition xl:h-9 xl:w-full xl:justify-start xl:gap-3 xl:px-3',
+        active ? 'bg-accent/18 text-accent-ink' : 'text-ink-2 hover:bg-surface hover:text-ink',
+      )}
     >
-      <Icon size={22} strokeWidth={1.8} />
-      {badge !== undefined && <Badge count={badge} />}
-    </NavLink>
+      {/* The count: on the corner of the place when it is an icon alone, at the end of the line when it has its name. */}
+      <span className="relative flex shrink-0">
+        <Icon size={22} strokeWidth={1.8} className="xl:size-[18px]" />
+        {badge !== undefined && <Badge count={badge} className="absolute -top-[15px] -right-[15px] xl:hidden" />}
+      </span>
+      <span className="hidden truncate text-sm font-medium xl:inline">{label}</span>
+      {badge !== undefined && <Badge count={badge} className="ml-auto max-xl:hidden" />}
+    </Link>
   )
 }
 
@@ -111,6 +127,8 @@ export function Layout() {
   useSharedIn()
   const { pathname } = useLocation()
   const tone = toneFor(pathname)
+  const onDesk = currentPlace(pathname, [...DESK, SECTIONS[4]])
+  const onPhone = currentPlace(pathname, SECTIONS)
   const waiting = useReviewCount()
   // A new screen opens at its top: all screens share the page's scroll.
   useEffect(() => {
@@ -120,16 +138,23 @@ export function Layout() {
   return (
     <ToneContext value={tone}>
       <div data-tone={tone} data-screen="" className="min-h-dvh overflow-x-clip bg-plane lg:mx-auto lg:flex lg:max-w-[1680px]">
-        {/* On the computer: a narrow menu at the left, with the app's clipboard (which opens the family's other apps), its places and Ajustes. */}
-        <aside className="hidden border-r border-line lg:sticky lg:top-0 lg:z-[46] lg:flex lg:h-dvh lg:w-[72px] lg:shrink-0 lg:flex-col lg:items-center lg:gap-2 lg:py-5">
-          <AppSwitcher app="task" />
-          <nav aria-label="Menu" className="mt-4 flex flex-col items-center gap-2">
+        {/* On the computer: a menu at the left, with the app's clipboard (which opens the family's other apps), its
+            places and Ajustes, by icon and name on a wide window and by icon alone on a narrower one. */}
+        <aside className="hidden border-r border-line lg:sticky lg:top-0 lg:z-[46] lg:flex lg:h-dvh lg:w-[72px] lg:shrink-0 lg:flex-col lg:items-center lg:gap-2 lg:py-5 xl:w-56 xl:items-stretch xl:px-3">
+          {/* The name gives way to the family's other apps while the switcher is open: they open over it. */}
+          <div className="group flex items-start gap-3 xl:px-1.5">
+            <AppSwitcher app="task" />
+            <span aria-hidden className="hidden pt-2 font-display text-lg leading-6 font-bold xl:block transition-opacity duration-200 group-has-[[aria-expanded=true]]:opacity-0">
+              NoneTask
+            </span>
+          </div>
+          <nav aria-label="Menu" className="mt-4 flex flex-col items-center gap-2 xl:mt-2 xl:items-stretch xl:gap-0.5">
             {DESK.map((section) => (
-              <DeskLink key={section.to} section={section} badge={section.to === '/revisao' ? waiting : undefined} />
+              <DeskLink key={section.to} section={section} active={section.to === onDesk} badge={section.to === '/revisao' ? waiting : undefined} />
             ))}
           </nav>
           <div className="flex-1" />
-          <DeskLink section={SECTIONS[4]} />
+          <DeskLink section={SECTIONS[4]} active={onDesk === '/ajustes'} />
           <SyncLine compact />
         </aside>
 
@@ -141,28 +166,23 @@ export function Layout() {
 
         <nav aria-label="Menu" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-plane/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
           <div className="mx-auto grid max-w-md grid-cols-5">
-            {SECTIONS.map(({ to, label, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={to === '/'}
-                className={({ isActive }) =>
-                  cx('flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition', isActive ? 'text-accent-ink' : 'text-ink-2')
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <span className={cx('relative flex h-7 w-12 items-center justify-center rounded-full transition', isActive && 'bg-accent/18')}>
-                      <Icon size={20} strokeWidth={1.8} />
-                      {to === '/revisao' && waiting > 0 && (
-                        <span aria-hidden className="absolute top-0 right-2 size-2 rounded-full bg-accent ring-2 ring-plane" />
-                      )}
-                    </span>
-                    {label}
-                  </>
-                )}
-              </NavLink>
-            ))}
+            {SECTIONS.map(({ to, label, icon: Icon }) => {
+              const active = to === onPhone
+              return (
+                <Link
+                  key={to}
+                  to={to}
+                  aria-current={active ? 'page' : undefined}
+                  className={cx('flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition', active ? 'text-accent-ink' : 'text-ink-2')}
+                >
+                  <span className={cx('relative flex h-7 w-12 items-center justify-center rounded-full transition', active && 'bg-accent/18')}>
+                    <Icon size={20} strokeWidth={1.8} />
+                    {to === '/revisao' && waiting > 0 && <span aria-hidden className="absolute top-0 right-2 size-2 rounded-full bg-accent ring-2 ring-plane" />}
+                  </span>
+                  {label}
+                </Link>
+              )
+            })}
           </div>
         </nav>
       </div>

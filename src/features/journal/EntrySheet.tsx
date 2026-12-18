@@ -379,7 +379,8 @@ export function MigrateActions({ entry, onDone }: { entry: Entry; onDone?: () =>
       </div>
       <div className="mt-2 flex gap-2">
         <Select value={later} onChange={(event) => setLater(event.target.value)} aria-label="Mês à frente">
-          <option value="">Agendar para um mês à frente…</option>
+          {/* Short enough for a phone to show it whole: "Levar para" above and "Agendar" beside say the rest. */}
+          <option value="">Um mês à frente…</option>
           {futureMonths(month).map((m) => (
             <option key={m} value={m}>
               {monthLabel(m)}

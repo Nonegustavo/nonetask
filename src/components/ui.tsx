@@ -172,7 +172,7 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 const variants: Record<Variant, string> = {
   primary: 'bg-accent font-semibold text-on-accent hover:brightness-110',
   secondary: 'border border-line bg-surface text-ink hover:bg-surface-2',
-  ghost: 'text-ink-2 hover:bg-surface-2',
+  ghost: 'text-ink-2 hover:bg-surface-2 hover:text-ink',
   danger: 'bg-critical font-semibold text-on-critical hover:brightness-110',
 }
 
@@ -372,7 +372,7 @@ export function Segmented<T extends string>({
   )
 
   return (
-    <div ref={group} role="radiogroup" aria-label={label} className="relative inline-flex max-w-full rounded-[10px] bg-plane p-1">
+    <div ref={group} role="radiogroup" aria-label={label} className="relative inline-flex max-w-full rounded-[10px] bg-surface-2 p-1">
       <span ref={pill} aria-hidden className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-lg bg-accent/18 opacity-0 light:bg-accent/28" />
       {options.map((option, index) => (
         <button

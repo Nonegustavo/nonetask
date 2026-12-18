@@ -50,7 +50,9 @@ export default function CollectionPage() {
           >
             {collection?.hideDone ? <EyeOff size={19} /> : <Eye size={19} />}
           </IconButton>
-          <IconButton label="Desenhar a capa" onClick={() => setDrawing(true)}>
+          {/* On a phone five buttons leave the title a third of the line: the cover and the trash are in the
+              collection's sheet there (the pencil). */}
+          <IconButton label="Desenhar a capa" className="max-sm:hidden" onClick={() => setDrawing(true)}>
             <Paintbrush size={19} />
           </IconButton>
           <IconButton
@@ -62,7 +64,7 @@ export default function CollectionPage() {
           >
             <Pencil size={19} />
           </IconButton>
-          <IconButton label="Apagar coleção" onClick={() => setDeleting(true)}>
+          <IconButton label="Apagar coleção" className="max-sm:hidden" onClick={() => setDeleting(true)}>
             <Trash2 size={19} />
           </IconButton>
         </>
@@ -132,6 +134,28 @@ export default function CollectionPage() {
           <Button type="submit" variant="primary" className="w-full" disabled={!setting?.title.trim()}>
             Salvar
           </Button>
+          {/* What the top of the page has no room for on a phone. */}
+          <div className="flex gap-2 border-t border-line pt-4 sm:hidden">
+            <Button
+              className="min-w-0 flex-1"
+              onClick={() => {
+                setSetting(undefined)
+                setDrawing(true)
+              }}
+            >
+              <Paintbrush size={16} /> Desenhar a capa
+            </Button>
+            <Button
+              variant="ghost"
+              className="text-critical hover:text-critical"
+              onClick={() => {
+                setSetting(undefined)
+                setDeleting(true)
+              }}
+            >
+              <Trash2 size={16} /> Apagar
+            </Button>
+          </div>
         </form>
       </Modal>
 

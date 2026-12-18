@@ -37,12 +37,13 @@ export function TrackerGrid({ collection }: { collection: Collection }) {
         <IconButton label="Mês anterior" onClick={() => setMonth(shiftMonth(month, -1))}>
           <ChevronLeft size={18} />
         </IconButton>
-        <h2 className="min-w-0 flex-1 text-center font-display font-semibold capitalize">{monthLabel(month)}</h2>
+        <h2 className="min-w-0 flex-1 text-center font-display font-semibold first-letter:uppercase">{monthLabel(month)}</h2>
         <IconButton label="Próximo mês" onClick={() => setMonth(shiftMonth(month, 1))}>
           <ChevronRight size={18} />
         </IconButton>
-        <Button size="sm" variant="secondary" onClick={() => setNaming({ name: '' })}>
-          <Plus size={16} /> Hábito
+        {/* On a phone the "+" alone: with its name the month wouldn't fit in one line. */}
+        <Button size="sm" variant="secondary" className="max-sm:w-9 max-sm:px-0" aria-label="Novo hábito" title="Novo hábito" onClick={() => setNaming({ name: '' })}>
+          <Plus size={16} /> <span className="max-sm:hidden">Hábito</span>
         </Button>
       </div>
 

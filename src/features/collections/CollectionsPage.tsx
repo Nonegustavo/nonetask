@@ -145,15 +145,17 @@ export default function CollectionsPage() {
         ) : (
           <ul aria-label="Coleções" className={grid}>
             {shown.map((collection, index) => tile(collection, index, counts?.get(collection.id) ?? 0))}
-            <li>
+            {/* On a phone, a line across the two columns (the name and "Criar", the model below): half the width
+                cut both fields short. From there up, a tile like the others. */}
+            <li className="max-sm:col-span-2">
               <form
-                className="flex h-full min-h-40 flex-col justify-center gap-2 rounded-xl border border-dashed border-line bg-paper/80 p-3"
+                className="flex h-full flex-col justify-center gap-2 rounded-xl border border-dashed border-line bg-paper/80 p-3 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] sm:min-h-40"
                 onSubmit={(event) => {
                   event.preventDefault()
                   void add()
                 }}
               >
-                <Select value={model} onChange={(event) => pick(event.target.value)} aria-label="Começar de um modelo">
+                <Select value={model} onChange={(event) => pick(event.target.value)} aria-label="Começar de um modelo" className="max-sm:order-last max-sm:col-span-2">
                   <option value="">Em branco</option>
                   <optgroup label="Modelos">
                     {BUILT_IN.map((m) => (
@@ -179,7 +181,7 @@ export default function CollectionsPage() {
                   aria-label="Nome da nova coleção"
                   enterKeyHint="done"
                 />
-                <Button type="submit" size="sm" disabled={!title.trim()}>
+                <Button type="submit" size="sm" className="max-sm:h-11" disabled={!title.trim()}>
                   <Plus size={16} /> Criar
                 </Button>
               </form>
