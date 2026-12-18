@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { useGridSnap } from '../../components/gridSnap'
 import { useToast } from '../../components/Toast'
 import { cx } from '../../components/ui'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { useSettings } from '../../db/hooks'
 import { updateSettings } from '../../db/settings'
 import { db } from '../../db/schema'
@@ -56,7 +56,6 @@ export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
   }
 
   const open = items.filter((item) => item.state === 'open' || item.state === 'late').length
-  const Chevron = linkedFolded ? ChevronRight : ChevronDown
   return (
     <section aria-label="Dos outros apps" className="mb-(--g)">
       <button
@@ -66,13 +65,17 @@ export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
         className="g-line flex w-full items-center text-left text-sm text-ink-2 hover:text-ink"
       >
         <span className="g-cell flex items-center justify-center">
-          <Chevron size={16} aria-hidden />
+          <ChevronRight
+            size={16}
+            aria-hidden
+            className={cx('transition-transform duration-200 ease-out', !linkedFolded && 'rotate-90')}
+          />
         </span>
         <span className="bg-paper pr-1.5">
           {items.some((item) => item.source === 'calendar') && 'Agenda, '}
           <span className="text-app-fit">Fit</span> e <span className="text-app-cash">Cash</span>
           {linkedFolded && (
-            <span className="text-muted">
+            <span className="animate-fade text-muted">
               {' '}
               · {items.length} {items.length === 1 ? 'item' : 'itens'}
               {open > 0 && `, ${open} ${open === 1 ? 'aberto' : 'abertos'}`}
@@ -80,13 +83,19 @@ export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
           )}
         </span>
       </button>
-      {!linkedFolded && (
-        <ul>
+      {/* The lines slide shut and open (the row's height eases between nothing and all of them). */}
+      <div
+        className="grid transition-[grid-template-rows,opacity] duration-200 ease-out"
+        style={{ gridTemplateRows: linkedFolded ? '0fr' : '1fr', opacity: linkedFolded ? 0 : 1 }}
+        inert={linkedFolded}
+        aria-hidden={linkedFolded}
+      >
+        <ul className="min-h-0 overflow-hidden">
           {items.map((item) => (
             <LinkedRow key={item.key} item={item} onToggle={() => void toggle(item)} />
           ))}
         </ul>
-      )}
+      </div>
     </section>
   )
 }

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Repeat } from 'lucide-react'
+import { ChevronRight, Repeat } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { useNavigate } from 'react-router'
@@ -22,6 +22,7 @@ import { Formatted } from './Formatted'
 import { tagLink } from './tags'
 import { Sign, signShape } from './Sign'
 import { fullIndex, useReorder, type Dragging } from './reorder'
+import { useFoldMotion } from './foldMotion'
 import { useSwapMotion } from './swapMotion'
 import { addEntry, addEntryAt, editEntry, indentEntry, nudgeEntry, outdentEntry, reorderEntry, setCollapsed } from './store'
 
@@ -94,6 +95,15 @@ export function Bullets({
   )
   // The lines that change places with Avançar, Recuar, Subir and Descer glide there.
   const swap = useSwapMotion(list)
+  // Folding and opening a bullet slide its lines shut and open.
+  const folding = useFoldMotion(list)
+  const toggleFold = (entry: Entry) => {
+    if (entry.collapsed) return folding.open(() => void setCollapsed(entry.id, false))
+    const from = lines.findIndex((l) => l.entry.id === entry.id)
+    const under: string[] = []
+    for (let i = from + 1; i < lines.length && lines[i].depth > lines[from].depth; i++) under.push(lines[i].entry.id)
+    folding.fold(under, () => void setCollapsed(entry.id, true))
+  }
   const gliding = (go: (() => void) | undefined) =>
     go &&
     (() => {
@@ -231,7 +241,7 @@ export function Bullets({
                 onSign={() => setActing(entry.id)}
                 onHold={(event) => start(event, entry, depth)}
                 inside={inside.get(entry.id)}
-                onFold={() => void setCollapsed(entry.id, !entry.collapsed)}
+                onFold={() => toggleFold(entry)}
                 lifted={dragging?.id === entry.id ? dragging : undefined}
               />
             ),
@@ -384,14 +394,12 @@ function BulletRow({
             entry.collapsed ? 'text-ink-2' : 'text-muted/50',
           )}
         >
-          {entry.collapsed ? (
-            <>
-              <ChevronRight size={14} aria-hidden />
-              {inside}
-            </>
-          ) : (
-            <ChevronDown size={14} aria-hidden />
-          )}
+          <ChevronRight
+            size={14}
+            aria-hidden
+            className={cx('transition-transform duration-200 ease-out', !entry.collapsed && 'rotate-90')}
+          />
+          {entry.collapsed && <span className="animate-fade">{inside}</span>}
         </button>
       )}
     </li>
