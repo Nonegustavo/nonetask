@@ -78,7 +78,7 @@ export function Page({
         className="sticky top-0 z-30 -mx-4 bg-plane px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-4 lg:-mx-10 lg:px-10 lg:pt-8 lg:pb-5"
       >
         {back && (
-          <Link to={back.to} className="mb-1 inline-flex items-center gap-0.5 text-sm text-ink-2 hover:text-ink">
+          <Link to={back.to} className="hit mb-1 inline-flex items-center gap-0.5 text-sm text-ink-2 hover:text-ink">
             <ChevronLeft size={16} />
             {back.label}
           </Link>
@@ -143,7 +143,8 @@ export function Card({
       className={cx('rounded-xl bg-surface p-5', fill && 'flex h-full flex-col', className)}
     >
       {(title || action) && (
-        <div className="mb-3 flex min-h-8 shrink-0 items-center justify-between gap-2">
+        // A link there (the card's way to its screen) is a word or two: it answers the finger on 44 px.
+        <div className="mb-3 flex min-h-8 shrink-0 items-center justify-between gap-2 [&_a]:hit">
           {title && <BlockLabel as="h2">{title}</BlockLabel>}
           {action}
         </div>
