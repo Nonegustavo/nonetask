@@ -229,12 +229,12 @@ export function insideCounts(lines: Line[]): Map<string, number> {
 }
 
 /**
- * The lines left when done bullets are hidden: a done task or event goes, and what hangs under it goes
- * with it (a note, a done task). It stays only when a task or an event under it is still not done: then
- * it keeps its place, so that one keeps hanging where it was.
+ * The lines left when done bullets are hidden: a done or cancelled task or event goes, and what hangs
+ * under it goes with it (a note, a done task). It stays only when a task or an event under it is still
+ * not done: then it keeps its place, so that one keeps hanging where it was.
  */
 export function hideDoneLines(lines: Line[]): Line[] {
-  const isDone = (entry: Entry) => entry.status === 'done' && entry.type !== 'note'
+  const isDone = (entry: Entry) => (entry.status === 'done' || entry.status === 'cancelled') && entry.type !== 'note'
   // Whether a line has, somewhere under it, a task or an event that isn't done.
   const holds = new Array<boolean>(lines.length).fill(false)
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -419,6 +419,15 @@ export function reviewQueue(entries: Entry[], today: DayKey): ReviewItem[] {
 /** The months the future log shows: from the one after `month`, `count` of them. */
 export const futureMonths = (month: MonthKey, count = 12): MonthKey[] =>
   Array.from({ length: count }, (_, i) => shiftMonth(month, i + 1))
+
+/** The months the Futuro page shows: the current one (its list and the days still ahead) and the next 12. */
+export const futureLogMonths = (month: MonthKey): MonthKey[] => [month, ...futureMonths(month)]
+
+/**
+ * Whether a bullet written on a day shows under its month on the Futuro page: only days after today
+ * (today and the days gone by have their own pages), and not a bullet left out of the calendar.
+ */
+export const showsInFuture = (entry: Entry, today: DayKey): boolean => !!entry.date && entry.date > today && !entry.offCalendar
 
 /** The log a page belongs to, in Portuguese, for a line like "veio do mês". */
 export const LOG_LABEL: Record<EntryLog, string> = { daily: 'dia', monthly: 'mês', future: 'futuro', collection: 'coleção' }

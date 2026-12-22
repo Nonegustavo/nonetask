@@ -11,7 +11,7 @@ import type { DayKey } from '../../db/types'
 import { feedback } from '../../lib/haptics'
 import { Sign, signShape } from '../journal/Sign'
 import { useDeviceEvents } from '../calendar/device'
-import { linkedItems, mirrorOf, type LinkedItem } from './items'
+import { hiddenWithDone, linkedItems, mirrorOf, type LinkedItem } from './items'
 import { toggleBill, toggleHabit } from './sync'
 
 /** Everything the other apps put on a day; undefined while loading. */
@@ -34,7 +34,7 @@ const SOURCE_COLOR = { workout: 'text-app-fit', habit: 'text-app-fit', bill: 'te
 export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
   const all = useLinked(day, today)
   const { hideDone, linkedFolded } = useSettings()
-  const items = hideDone ? all?.filter((item) => item.state !== 'done') : all
+  const items = hideDone ? all?.filter((item) => !hiddenWithDone(item.state)) : all
   const toast = useToast()
   if (!items || items.length === 0) return null
 

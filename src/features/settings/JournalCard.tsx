@@ -22,7 +22,7 @@ export function JournalCard() {
             ))}
           </Select>
         </Field>
-        <Field label="Tarefas concluídas" hint="Ocultas, as tarefas e os eventos concluídos saem das páginas. O olho no alto da página do dia troca isso também.">
+        <Field label="Tarefas concluídas" hint="Ocultas, as tarefas e os eventos concluídos e as tarefas canceladas saem das páginas, junto com os hábitos pulados. O olho no alto da página do dia troca isso também.">
           <Select value={hideDone ? 'hide' : 'show'} onChange={(event) => void updateSettings(() => ({ hideDone: event.target.value === 'hide' }))}>
             <option value="show">Mostrar, com ×</option>
             <option value="hide">Ocultar</option>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../db/types'
-import { bulletSign, collapseLines, futureMonths, hideDoneLines, insideCounts, indent, isStale, leadingSigns, migratingChildren, migration, nextType, outdent, pageLines, parseQuick, quickText, reviewQueue, stripTypeSign, writerPlace, writerRange } from './logic'
+import { bulletSign, collapseLines, futureLogMonths, futureMonths, hideDoneLines, insideCounts, indent, isStale, leadingSigns, migratingChildren, migration, nextType, outdent, pageLines, parseQuick, quickText, reviewQueue, showsInFuture, stripTypeSign, writerPlace, writerRange } from './logic'
 
 let seq = 0
 const entry = (fields: Partial<Entry> = {}): Entry => ({
@@ -97,6 +97,30 @@ describe('hideDoneLines', () => {
     const note = entry({ order: 5, type: 'note', status: 'done' })
     const lines = hideDoneLines(pageLines([done, open, doneEvent, parent, child, doneParent, doneChild, note]))
     expect(lines.map((l) => l.entry.id)).toEqual([open.id, parent.id, child.id, note.id])
+  })
+})
+
+describe('hideDoneLines with cancelled bullets', () => {
+  it('leaves cancelled tasks off with the done ones, and what hangs under them', () => {
+    const cancelled = entry({ order: 0, status: 'cancelled' })
+    const note = entry({ parentId: cancelled.id, order: 0, type: 'note' })
+    const open = entry({ order: 1 })
+    const lines = hideDoneLines(pageLines([cancelled, note, open]))
+    expect(lines.map((l) => l.entry.id)).toEqual([open.id])
+  })
+
+  it('keeps a cancelled task with an open task under it', () => {
+    const cancelled = entry({ order: 0, status: 'cancelled' })
+    const open = entry({ parentId: cancelled.id, order: 0 })
+    const lines = hideDoneLines(pageLines([cancelled, open]))
+    expect(lines.map((l) => l.entry.id)).toEqual([cancelled.id, open.id])
+  })
+
+  it('still shows migrated and scheduled bullets', () => {
+    const migrated = entry({ order: 0, status: 'migrated' })
+    const scheduled = entry({ order: 1, status: 'scheduled' })
+    const lines = hideDoneLines(pageLines([migrated, scheduled]))
+    expect(lines.map((l) => l.entry.id)).toEqual([migrated.id, scheduled.id])
   })
 })
 
@@ -346,3 +370,23 @@ describe('collapseLines', () => {
   })
 })
 
+
+describe('futureLogMonths', () => {
+  it('starts at the current month and goes 12 ahead', () => {
+    const months = futureLogMonths('2030-12')
+    expect(months).toHaveLength(13)
+    expect(months[0]).toBe('2030-12')
+    expect(months[1]).toBe('2031-01')
+    expect(months.at(-1)).toBe('2031-12')
+  })
+})
+
+describe('showsInFuture', () => {
+  it('shows only the days after today, and not a bullet left out of the calendar', () => {
+    expect(showsInFuture(entry({ date: '2030-12-21' }), '2030-12-22')).toBe(false)
+    expect(showsInFuture(entry({ date: '2030-12-22' }), '2030-12-22')).toBe(false)
+    expect(showsInFuture(entry({ date: '2030-12-23' }), '2030-12-22')).toBe(true)
+    expect(showsInFuture(entry({ date: '2031-02-01' }), '2030-12-22')).toBe(true)
+    expect(showsInFuture(entry({ date: '2030-12-23', offCalendar: true }), '2030-12-22')).toBe(false)
+  })
+})

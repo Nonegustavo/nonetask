@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linkedItems, mirrorOf, type MirrorRow } from './items'
+import { hiddenWithDone, linkedItems, mirrorOf, type MirrorRow } from './items'
 
 let n = 0
 const row = (app: MirrorRow['app'], collection: string, id: string, data: Record<string, unknown>, deleted: 0 | 1 = 0): MirrorRow => ({
@@ -69,5 +69,15 @@ describe('what the other apps put on a day', () => {
 
   it("doesn't check off a habit on a day still ahead", () => {
     expect(linkedItems('2026-12-14', '2026-12-13', mirrorOf([read]))[0].action).toBeUndefined()
+  })
+})
+
+describe('hiddenWithDone', () => {
+  it('hides done lines and skipped habits, and keeps open, late and missed ones', () => {
+    expect(hiddenWithDone('done')).toBe(true)
+    expect(hiddenWithDone('skipped')).toBe(true)
+    expect(hiddenWithDone('open')).toBe(false)
+    expect(hiddenWithDone('late')).toBe(false)
+    expect(hiddenWithDone('missed')).toBe(false)
   })
 })

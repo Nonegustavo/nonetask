@@ -8,16 +8,16 @@ import { monthLabel, monthOf } from '../../lib/months'
 import { useToday } from '../../lib/useToday'
 import { Bullets } from './Bullets'
 import { SummaryItem, summaryLines } from './DaySummary'
-import { futureMonths } from './logic'
+import { futureLogMonths, showsInFuture } from './logic'
 
 /**
- * The months ahead, read straight from those months: each month's own list first, then the bullets
- * already written on its days, in date order. Nothing is kept apart here: what's added under a month
+ * This month and the months ahead, read straight from those months: each month's own list first, then
+ * the bullets already written on its days after today, in date order. Nothing is kept apart here: what's added under a month
  * goes on that month's list. A link to a month (?mes=AAAA-MM, from the search) opens the log at it.
  */
 export default function FuturePage() {
   const today = useToday()
-  const months = futureMonths(monthOf(today))
+  const months = futureLogMonths(monthOf(today))
   const lists = useMonthLists(months[0], months.at(-1)!)
   const days = useMonths('daily', months[0], months.at(-1)!)
   const [params] = useSearchParams()
@@ -28,15 +28,15 @@ export default function FuturePage() {
   }, [ready, asked])
 
   return (
-    <Page title="Futuro" subtitle="Os próximos 12 meses" tone="future">
-      <article className="paper" aria-label="Os próximos 12 meses">
+    <Page title="Futuro" subtitle="Este mês e os próximos 12" tone="future">
+      <article className="paper" aria-label="Este mês e os próximos 12">
         {months.map((month, index) => (
           <FutureMonth
             key={month}
             month={month}
             first={index === 0}
             list={lists?.filter((e) => e.month === month)}
-            dated={days?.filter((e) => e.date && monthOf(e.date) === month)}
+            dated={days?.filter((e) => e.date && monthOf(e.date) === month && showsInFuture(e, today))}
           />
         ))}
       </article>
@@ -56,8 +56,8 @@ function FutureMonth({
   dated: Entry[] | undefined
 }) {
   const page = { log: 'monthly', month } as const
-  // A bullet left out of the calendar (Ajustes of the bullet) is left out here too, its own page keeps it.
-  const days = dated && summaryLines(dated.filter((entry) => !entry.offCalendar)).sort((a, b) => a.date!.localeCompare(b.date!) || (a.time ?? '').localeCompare(b.time ?? ''))
+  // A bullet left out of the calendar (Ajustes of the bullet) is left out too (showsInFuture), its own page keeps it.
+  const days = dated && summaryLines(dated).sort((a, b) => a.date!.localeCompare(b.date!) || (a.time ?? '').localeCompare(b.time ?? ''))
   return (
     <section aria-label={monthLabel(month)} className={first ? undefined : 'mt-(--g)'}>
       <h2 id={`mes-${month}`} className="g-line scroll-mt-[calc(var(--page-head,6rem)+0.5rem)] font-display font-semibold first-letter:uppercase">

@@ -59,6 +59,9 @@ export interface FitAgendaItem {
 
 export type LinkedState = 'open' | 'done' | 'skipped' | 'missed' | 'late'
 
+/** Whether a line goes away when done bullets are hidden: a done one, and a habit skipped (struck through). */
+export const hiddenWithDone = (state: LinkedState): boolean => state === 'done' || state === 'skipped'
+
 /** A line the other apps put on a day's page. */
 export interface LinkedItem {
   key: string

@@ -52,7 +52,10 @@ const ASKED_KEY = 'nonetask.reminders.asked'
 /** What each notification set now says, to set again only the ones that changed. */
 const SET_KEY = 'nonetask.reminders.set'
 
-const signature = (r: SetReminder) => `${r.at}|${r.title}|${r.body}|${r.channel}`
+/** The status bar icon (res/drawable), named on each reminder. */
+const SMALL_ICON = 'ic_stat_nonetask'
+// The icon is part of what a reminder says, so the ones set before it was named on each are set again.
+const signature = (r: SetReminder) => `${r.at}|${r.title}|${r.body}|${r.channel}|${SMALL_ICON}`
 
 function readSet(): Record<string, string> {
   try {
@@ -108,6 +111,10 @@ async function apply(plan: SetReminder[]): Promise<void> {
         title: r.title,
         body: r.body,
         channelId: r.channel,
+        // Named on each reminder, as NoneCash does, so the status bar shows the clipboard at its full size
+        // even when the app's own setting (capacitor.config.ts) didn't reach the APK.
+        smallIcon: SMALL_ICON,
+        iconColor: '#e3a452',
         schedule: { at: new Date(r.at), allowWhileIdle: true },
         // Without the phone's "alarms and reminders" permission it is set as near the time as Android
         // allows, and no settings screen pops up in the middle of using the app.
