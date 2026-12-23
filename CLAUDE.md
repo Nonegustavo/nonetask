@@ -21,6 +21,11 @@ Bullet journal pessoal de um usuário só, em português do Brasil, irmão do No
 - **Grade da página:** cada linha tem a altura de um quadrado do pontilhado (`--g`, `src/index.css`), os sinais ocupam um quadrado e o recuo anda um quadrado por nível. Linha nova usa `g-line`/`g-cell` para não sair da grade.
 - **Tabela sincronizada nova:** entra em `SYNCED_TABLES` e ganha uma versão nova do Dexie em `src/db/schema.ts`. O esquema só ganha coisas.
 
+## Telas
+
+- **O que rola.** No celular só o conteúdo rola, entre as barras (`data-scroller`, `src/lib/scroll.ts`), e a página em si nunca faz bounce: nada de barra `fixed` por cima do conteúdo, nem de `window.scrollTo`/`scrollY` (usar `scrollScreen`, `scrollTop` e `screenScroller`). No computador quem rola é a página.
+- **Voltar do Android** (`src/lib/back.ts`): fecha o que está aberto (`role="dialog"` ou `data-closes-on-back`, pelo Esc), senão segue o `back` da `Page`, senão vai para a primeira tela, e dela sai do app. No app Android a navegação sempre troca o endereço (não empilha histórico).
+
 ## Servidor (Supabase)
 
 - A tabela é `task_records`, com a função `push_task_records`. Chaves secretas ficam só nos segredos das funções.

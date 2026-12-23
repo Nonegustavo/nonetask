@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../db/types'
-import { bulletText, pageText } from './copyPage'
+import { bulletsText, pageText } from './copyPage'
 
 let seq = 0
 const entry = (fields: Partial<Entry> = {}): Entry => ({
@@ -43,6 +43,18 @@ describe('pageText', () => {
     const bag = entry({ type: 'note', text: 'mala', parentId: trip.id })
     const coat = entry({ text: 'casaco', parentId: bag.id, status: 'done' })
     const after = entry({ text: 'Depois' })
-    expect(bulletText(trip.id, [before, trip, bag, coat, after])).toBe(['• Viagem', '  – mala', '    × casaco', ''].join('\n'))
+    expect(bulletsText(new Set([trip.id]), [before, trip, bag, coat, after])).toBe(['• Viagem', '  – mala', '    × casaco', ''].join('\n'))
+  })
+
+  it('copies several in the page order, each with what is under it, none twice', () => {
+    const trip = entry({ text: 'Viagem' })
+    const bag = entry({ type: 'note', text: 'mala', parentId: trip.id })
+    const between = entry({ text: 'Fica' })
+    const list = entry({ text: 'Compras' })
+    const milk = entry({ text: 'leite', parentId: list.id })
+    const all = [trip, bag, between, list, milk]
+    expect(bulletsText(new Set([list.id, bag.id, trip.id]), all)).toBe(['• Viagem', '  – mala', '• Compras', '  • leite', ''].join('\n'))
+    expect(bulletsText(new Set([milk.id, bag.id]), all)).toBe(['– mala', '• leite', ''].join('\n'))
+    expect(bulletsText(new Set(), all)).toBe('')
   })
 })

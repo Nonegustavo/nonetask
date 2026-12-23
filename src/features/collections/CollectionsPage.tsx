@@ -1,30 +1,82 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Archive, ArchiveRestore, ArrowUpDown, Check, ChevronLeft, ChevronRight, Paintbrush, Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Archive, ArchiveRestore, ArrowUpDown, Check, ChevronDown, ChevronUp, Paintbrush, Plus, Trash2 } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { Button, IconButton, Page, Select, SkeletonLines, TextInput, cx } from '../../components/ui'
 import { db } from '../../db/schema'
 import type { Collection } from '../../db/types'
+import { useWide } from '../../lib/useWide'
 import { DrawingSheet } from '../drawing/DrawingSheet'
+import CollectionPage from './CollectionPage'
+import { Cover } from './Cover'
 import { CoverLibrary } from './CoverLibrary'
-import { DrawingSvg } from '../drawing/DrawingSvg'
+import { lastCollection, openingCollection } from './last'
 import { archiveCollection, createCollection, indexOrder, moveCollection, openCounts, setCover } from './store'
 import { BUILT_IN, modelOf, type CollectionModel } from './templates'
 
 /**
- * The index of the collections: pages about one subject (a project, a reading list), as the Bullet
- * Journal keeps them. A page like the days', filling the screen, with each collection a card with a
- * cover that can be drawn. "Organizar" moves them around and puts them away (archived ones wait at the
- * end, apart).
+ * The collections: pages about one subject (a project, a reading list), as the Bullet Journal keeps them. A list,
+ * each one a button with its cover, its name and what is open in it. On the phone the list is a screen, and a
+ * collection opens as another; on the computer the list stays at the left and the collection chosen is beside it.
  */
 export default function CollectionsPage() {
+  const { id } = useParams()
+  const wide = useWide()
+  const collections = useLiveQuery(async () => indexOrder(await db.collections.toArray()), [])
+  const [organizing, setOrganizing] = useState(false)
+
+  const actions = (
+    <>
+      <Link to="/lixeira" aria-label="Lixeira" title="Lixeira" className="flex size-10 items-center justify-center rounded-xl text-ink-2 hover:bg-surface-2 hover:text-ink">
+        <Trash2 size={19} />
+      </Link>
+      {(collections?.length ?? 0) > 0 && (
+        <Button size="sm" variant={organizing ? 'primary' : 'secondary'} onClick={() => setOrganizing(!organizing)} aria-pressed={organizing}>
+          {organizing ? <Check size={16} /> : <ArrowUpDown size={16} />}
+          {organizing ? 'Pronto' : 'Organizar'}
+        </Button>
+      )}
+    </>
+  )
+  const list = <CollectionList all={collections} current={id} organizing={organizing} />
+
+  if (!wide) {
+    if (id) return <CollectionPage key={id} />
+    return (
+      <Page title="Coleções" subtitle="Páginas por assunto" actions={actions}>
+        <article className="paper flex-1" aria-label="Índice das coleções">
+          {list}
+        </article>
+      </Page>
+    )
+  }
+
+  const opening = collections && openingCollection(collections, lastCollection())
+  let page: ReactNode = null
+  if (id) page = <CollectionPage key={id} />
+  else if (opening) page = <Navigate to={`/colecoes/${opening}`} replace />
+  else if (collections) page = <p className="px-10 py-24 text-center text-sm text-muted">Crie uma coleção ao lado, e ela abre aqui.</p>
+  return (
+    <div className="flex min-h-dvh">
+      <section aria-label="Índice das coleções" className="sticky top-0 h-dvh w-[300px] shrink-0 overflow-y-auto border-r border-line px-5 pt-8 pb-8 xl:w-[340px]">
+        <header className="mb-5 flex min-h-11 items-center justify-between gap-2">
+          <h2 className="font-display text-xl leading-tight font-bold">Coleções</h2>
+          <div className="flex shrink-0 items-center gap-1">{actions}</div>
+        </header>
+        {list}
+      </section>
+      <div className="min-w-0 flex-1">{page}</div>
+    </div>
+  )
+}
+
+/** The list itself, then where a new one is made, then the ones put away. "Organizar" moves them and puts them away. */
+function CollectionList({ all, current, organizing }: { all: Collection[] | undefined; current?: string; organizing: boolean }) {
   const navigate = useNavigate()
-  const all = useLiveQuery(async () => indexOrder(await db.collections.toArray()), [])
   const counts = useLiveQuery(async () => openCounts(await db.entries.where('log').equals('collection').toArray()), [])
   const [title, setTitle] = useState('')
   // The model the new collection starts from: '' none, a built-in one's key, or a collection's id.
   const [model, setModel] = useState('')
-  const [organizing, setOrganizing] = useState(false)
   const [drawing, setDrawing] = useState<Collection>()
 
   const shown = all?.filter((c) => !c.archived)
@@ -62,26 +114,19 @@ export default function CollectionsPage() {
     void moveCollection(collection.id, all.findIndex((c) => c.id === neighbour.id))
   }
 
-  const tile = (collection: Collection, index: number, count: number) => (
-    <li key={collection.id} className="relative">
-      <Link
-        to={`/colecoes/${collection.id}`}
-        className={cx(
-          'flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface transition hover:border-accent-ink/60 active:scale-[0.98]',
-          collection.archived && 'opacity-70',
-        )}
-      >
-        <span className="relative block aspect-square border-b border-line bg-paper">
-          {collection.cover && collection.cover.strokes.length > 0 ? (
-            <DrawingSvg drawing={collection.cover} label={`Capa de ${collection.title}`} className="size-full" />
-          ) : (
-            <span className="flex size-full items-center justify-center font-display text-5xl font-bold text-muted/70 uppercase" aria-hidden>
-              {collection.title.trim().charAt(0)}
-            </span>
-          )}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5 px-3 py-2">
-          <span className="line-clamp-2 font-display leading-snug font-semibold">{collection.title}</span>
+  const row = (collection: Collection, index: number, count: number) => (
+    <li
+      key={collection.id}
+      className={cx(
+        'overflow-hidden rounded-xl border transition',
+        collection.id === current ? 'border-accent-ink/60 bg-accent/12' : 'border-line bg-surface hover:border-accent-ink/60',
+        collection.archived && 'opacity-70',
+      )}
+    >
+      <Link to={`/colecoes/${collection.id}`} aria-current={collection.id === current ? 'page' : undefined} className="flex min-h-15 items-center gap-3 px-2.5 py-2 active:bg-surface-2">
+        <Cover collection={collection} />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="line-clamp-2 font-display leading-snug font-semibold wrap-break-word">{collection.title}</span>
           <span className="text-xs text-ink-2 tabular-nums">
             {collection.kind === 'tracker'
               ? `Rastreador · ${collection.habits?.length ?? 0} ${collection.habits?.length === 1 ? 'hábito' : 'hábitos'}`
@@ -93,14 +138,14 @@ export default function CollectionsPage() {
         </span>
       </Link>
       {organizing && (
-        <div className="absolute inset-x-1 top-1 flex items-center justify-between gap-0.5 rounded-lg bg-surface/90 p-0.5 shadow-sm backdrop-blur">
+        <div className="flex items-center justify-end gap-0.5 border-t border-line px-1 py-0.5">
           {!collection.archived && (
             <>
-              <IconButton label={`Mover ${collection.title} para antes`} onClick={() => step(collection, -1)} disabled={index === 0}>
-                <ChevronLeft size={18} />
+              <IconButton label={`Subir ${collection.title}`} onClick={() => step(collection, -1)} disabled={index === 0}>
+                <ChevronUp size={18} />
               </IconButton>
-              <IconButton label={`Mover ${collection.title} para depois`} onClick={() => step(collection, 1)} disabled={index === (shown?.length ?? 0) - 1}>
-                <ChevronRight size={18} />
+              <IconButton label={`Descer ${collection.title}`} onClick={() => step(collection, 1)} disabled={index === (shown?.length ?? 0) - 1}>
+                <ChevronDown size={18} />
               </IconButton>
             </>
           )}
@@ -118,91 +163,64 @@ export default function CollectionsPage() {
     </li>
   )
 
-  const grid = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4'
-
+  if (!all || !shown) return <SkeletonLines lines={3} />
   return (
-    <Page
-      title="Coleções"
-      subtitle="Páginas por assunto"
-      wide
-      actions={
-        <>
-          <Link to="/lixeira" aria-label="Lixeira" title="Lixeira" className="flex size-10 items-center justify-center rounded-xl text-ink-2 hover:bg-surface-2 hover:text-ink">
-            <Trash2 size={19} />
-          </Link>
-          {(all?.length ?? 0) > 0 && (
-            <Button size="sm" variant={organizing ? 'primary' : 'secondary'} onClick={() => setOrganizing(!organizing)} aria-pressed={organizing}>
-              {organizing ? <Check size={16} /> : <ArrowUpDown size={16} />}
-              {organizing ? 'Pronto' : 'Organizar'}
-            </Button>
+    <>
+      {shown.length > 0 && (
+        <ul aria-label="Coleções" className="space-y-2">
+          {shown.map((collection, index) => row(collection, index, counts?.get(collection.id) ?? 0))}
+        </ul>
+      )}
+      {shown.length === 0 && archived.length === 0 && (
+        <p className="text-sm text-ink-2">Uma coleção junta o que é de um assunto: um projeto, livros para ler, ideias de presente.</p>
+      )}
+      <form
+        className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-xl border border-dashed border-line bg-paper/80 p-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void add()
+        }}
+      >
+        <TextInput
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder="Nova coleção…"
+          aria-label="Nome da nova coleção"
+          enterKeyHint="done"
+        />
+        <Button type="submit" size="sm" className="h-11" disabled={!title.trim()}>
+          <Plus size={16} /> Criar
+        </Button>
+        <Select value={model} onChange={(event) => pick(event.target.value)} aria-label="Começar de um modelo" className="col-span-2">
+          <option value="">Em branco</option>
+          <optgroup label="Modelos">
+            {BUILT_IN.map((m) => (
+              <option key={m.key} value={m.key}>
+                {m.title} · {m.about}
+              </option>
+            ))}
+          </optgroup>
+          {own.length > 0 && (
+            <optgroup label="Seus modelos">
+              {own.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title}
+                </option>
+              ))}
+            </optgroup>
           )}
-        </>
-      }
-    >
-      <article className="paper flex-1" aria-label="Índice das coleções">
-        {!shown ? (
-          <SkeletonLines lines={3} />
-        ) : (
-          <ul aria-label="Coleções" className={grid}>
-            {shown.map((collection, index) => tile(collection, index, counts?.get(collection.id) ?? 0))}
-            {/* On a phone, a line across the two columns (the name and "Criar", the model below): half the width
-                cut both fields short. From there up, a tile like the others. */}
-            <li className="max-sm:col-span-2">
-              <form
-                className="flex h-full flex-col justify-center gap-2 rounded-xl border border-dashed border-line bg-paper/80 p-3 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] sm:min-h-40"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  void add()
-                }}
-              >
-                <Select value={model} onChange={(event) => pick(event.target.value)} aria-label="Começar de um modelo" className="max-sm:order-last max-sm:col-span-2">
-                  <option value="">Em branco</option>
-                  <optgroup label="Modelos">
-                    {BUILT_IN.map((m) => (
-                      <option key={m.key} value={m.key}>
-                        {m.title} · {m.about}
-                      </option>
-                    ))}
-                  </optgroup>
-                  {own.length > 0 && (
-                    <optgroup label="Seus modelos">
-                      {own.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.title}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </Select>
-                <TextInput
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                  placeholder="Nova coleção…"
-                  aria-label="Nome da nova coleção"
-                  enterKeyHint="done"
-                />
-                <Button type="submit" size="sm" className="max-sm:h-11" disabled={!title.trim()}>
-                  <Plus size={16} /> Criar
-                </Button>
-              </form>
-            </li>
+        </Select>
+      </form>
+      {archived.length > 0 && (
+        <details className="mt-6" open={organizing || undefined}>
+          <summary className="w-fit cursor-pointer rounded-md bg-paper px-1 text-sm font-medium text-ink-2 hover:text-ink">
+            Arquivadas ({archived.length})
+          </summary>
+          <ul aria-label="Coleções arquivadas" className="mt-3 space-y-2">
+            {archived.map((collection, index) => row(collection, index, counts?.get(collection.id) ?? 0))}
           </ul>
-        )}
-        {shown?.length === 0 && archived.length === 0 && (
-          <p className="g-line mt-3 text-sm text-ink-2">Uma coleção junta o que é de um assunto: um projeto, livros para ler, ideias de presente.</p>
-        )}
-        {archived.length > 0 && (
-          <details className="mt-6" open={organizing || undefined}>
-            <summary className="w-fit cursor-pointer rounded-md bg-paper px-1 text-sm font-medium text-ink-2 hover:text-ink">
-              Arquivadas ({archived.length})
-            </summary>
-            <ul aria-label="Coleções arquivadas" className={cx(grid, 'mt-3')}>
-              {archived.map((collection, index) => tile(collection, index, counts?.get(collection.id) ?? 0))}
-            </ul>
-          </details>
-        )}
-      </article>
-
+        </details>
+      )}
       {drawing && (
         <DrawingSheet
           library={CoverLibrary}
@@ -215,6 +233,6 @@ export default function CollectionsPage() {
           }}
         />
       )}
-    </Page>
+    </>
   )
 }

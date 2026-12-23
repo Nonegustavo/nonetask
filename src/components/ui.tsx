@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { Link } from 'react-router'
 import { formatClock, parseClock } from '../lib/format'
+import { SCROLLER } from '../lib/scroll'
 import { arrowTarget } from './keys'
 import { useReveal } from './reveal'
 import type { PagerDrag } from './SwipePager'
@@ -21,26 +22,29 @@ export function cx(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(' ')
 }
 
-/**
- * Room under a screen's last card for the bottom bar on the phone (and the device's own bar under it):
- * just that, so a page that fits the screen doesn't scroll into empty space.
- */
-const BOTTOM_ROOM = 'pb-[calc(env(safe-area-inset-bottom)+4.75rem)]'
+/** The column a screen's bars and content keep to on the phone, each across the whole screen by itself. */
+const PHONE_COLUMN = 'max-lg:mx-auto max-lg:w-full max-lg:max-w-3xl max-lg:px-4'
 
 export function Page({
   title,
   subtitle,
+  lead,
   back,
   actions,
+  bar,
   tone,
   wide,
   children,
 }: {
   title: string
   subtitle?: ReactNode
+  /** Before the title, on its line (a collection's cover). */
+  lead?: ReactNode
   /** Link to the parent screen, shown above the title. */
   back?: { to: string; label: string }
   actions?: ReactNode
+  /** A second bar, under the title, that stays put as the title does (the week strip). */
+  bar?: ReactNode
   tone?: Tone
   /** On a wide screen (the computer), room for two columns of cards: see Columns. The phone doesn't change. */
   wide?: boolean
@@ -66,32 +70,36 @@ export function Page({
       ref={ref}
       data-tone={tone}
       className={cx(
-        'mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-4 lg:px-10 lg:pb-8',
-        BOTTOM_ROOM,
+        'flex w-full flex-col max-lg:min-h-0 max-lg:flex-1 lg:mx-auto lg:min-h-dvh lg:max-w-3xl lg:px-10 lg:pb-8',
         wide && 'lg:max-w-6xl',
         shown ? 'animate-enter' : 'opacity-0',
       )}
     >
-      {/* The title and its buttons stay at the top while the page scrolls under them. */}
+      {/* The title and its buttons stay at the top: on the phone the content scrolls on its own below them (and
+          only it bounces at its ends); on the computer the page scrolls under them. */}
       <div
         ref={head}
-        className="sticky top-0 z-30 -mx-4 bg-plane px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-4 lg:-mx-10 lg:px-10 lg:pt-8 lg:pb-5"
+        className={cx(PHONE_COLUMN, 'z-30 shrink-0 bg-plane pt-[max(env(safe-area-inset-top),1rem)] pb-4 lg:sticky lg:top-0 lg:-mx-10 lg:px-10 lg:pt-8 lg:pb-5')}
       >
         {back && (
-          <Link to={back.to} className="hit mb-1 inline-flex items-center gap-0.5 text-sm text-ink-2 hover:text-ink">
+          <Link to={back.to} data-back="" className="hit mb-1 inline-flex items-center gap-0.5 text-sm text-ink-2 hover:text-ink">
             <ChevronLeft size={16} />
             {back.label}
           </Link>
         )}
         <header className="flex min-h-11 items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3.5">
+          {lead}
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3.5">
             <h1 className="font-display text-[26px] leading-tight font-bold first-letter:uppercase">{title}</h1>
             {subtitle && <p className="text-sm text-ink-2 first-letter:uppercase">{subtitle}</p>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </header>
       </div>
-      <div className="flex flex-1 flex-col space-y-4">{children}</div>
+      {bar && <div className={cx(PHONE_COLUMN, 'max-lg:shrink-0 lg:contents')}>{bar}</div>}
+      <div data-scroller="" className={cx('flex flex-1 flex-col', SCROLLER)}>
+        <div className={cx(PHONE_COLUMN, 'flex flex-1 flex-col space-y-4 max-lg:pb-3.5')}>{children}</div>
+      </div>
     </div>
   )
   return tone ? <ToneContext value={tone}>{page}</ToneContext> : page

@@ -4,6 +4,7 @@ import { Layout } from './components/Layout'
 import { ToastProvider } from './components/Toast'
 import { Button } from './components/ui'
 import TodayPage from './features/journal/TodayPage'
+import { startBack } from './lib/back'
 
 /** An old link to a month's page: the future log, at that month (?mes=AAAA-MM). */
 function MonthToFuture() {
@@ -18,7 +19,6 @@ const SettingsPage = lazy(() => import('./features/settings/SettingsPage'))
 const SearchPage = lazy(() => import('./features/search/SearchPage'))
 const ZenPage = lazy(() => import('./features/zen/ZenPage'))
 const CollectionsPage = lazy(() => import('./features/collections/CollectionsPage'))
-const CollectionPage = lazy(() => import('./features/collections/CollectionPage'))
 const TrashPage = lazy(() => import('./features/trash/TrashPage'))
 const AttachmentsPage = lazy(() => import('./features/attachments/AttachmentsPage'))
 
@@ -45,14 +45,16 @@ const router = createHashRouter([
       { path: 'futuro', element: <FuturePage /> },
       { path: 'ajustes', element: <SettingsPage /> },
       { path: 'busca', element: <SearchPage /> },
-      { path: 'colecoes', element: <CollectionsPage /> },
-      { path: 'colecoes/:id', element: <CollectionPage /> },
+      // One route for the list and a collection: on the computer both are on the screen, and the list stays.
+      { path: 'colecoes/:id?', element: <CollectionsPage /> },
       { path: 'lixeira', element: <TrashPage /> },
       { path: 'anexos', element: <AttachmentsPage /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
 ])
+
+startBack(router, 'nonetaskBack')
 
 /** Usually a page chunk that changed after an app update; reloading fetches the new one. */
 function RouteError() {

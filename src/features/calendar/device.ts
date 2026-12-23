@@ -44,6 +44,8 @@ export const hasDeviceCalendar = (): boolean => isAndroidApp() && Capacitor.isPl
 
 interface Store {
   config?: CalendarConfig
+  /** The calendar didn't answer: no config is coming. */
+  out?: boolean
   /** Goes up when the calendar or the setting changes, for the days on screen to read again. */
   version: number
 }
@@ -67,6 +69,7 @@ async function loadConfig(): Promise<void> {
     setStore({ config: await DeviceCalendar.settings() })
   } catch (error) {
     console.warn('Agenda', error)
+    setStore({ out: true })
   }
 }
 
@@ -113,9 +116,12 @@ export function startDeviceCalendar(): void {
 
 const DAY_MS = 24 * 60 * 60_000
 
-/** The events of a day on the phone's calendars; none when the calendar is off or out of reach. */
-export function useDeviceEvents(day: DayKey): DeviceEvent[] {
-  const { config, version } = useCalendarStore()
+const NONE: DeviceEvent[] = []
+
+/** The events of a day on the phone's calendars; none when the calendar is off or out of reach; undefined while reading. */
+export function useDeviceEvents(day: DayKey): DeviceEvent[] | undefined {
+  const { config, out, version } = useCalendarStore()
+  const asking = hasDeviceCalendar() && !config && !out
   const on = hasDeviceCalendar() && config?.on === true && config.permission === 'granted'
   const [found, setFound] = useState<{ day: DayKey; events: DeviceEvent[] }>()
   useEffect(() => {
@@ -128,10 +134,14 @@ export function useDeviceEvents(day: DayKey): DeviceEvent[] {
       .then(({ events }) => {
         if (current) setFound({ day, events: events.filter((event) => event.day === day) })
       })
-      .catch((error: unknown) => console.warn('Agenda', error))
+      .catch((error: unknown) => {
+        console.warn('Agenda', error)
+        if (current) setFound((now) => (now?.day === day ? now : { day, events: [] }))
+      })
     return () => {
       current = false
     }
   }, [on, day, version])
-  return on && found?.day === day ? found.events : []
+  if (!on) return asking ? undefined : NONE
+  return found?.day === day ? found.events : undefined
 }

@@ -15,6 +15,7 @@ import { LineEditor, type LineMoves } from './LineEditor'
 import { byOrder, collapseLines, hideDoneLines, indent, insideCounts, isStale, pageKey, pageLines, quickText, writerPlace, writerRange, type JournalPage, type Line, type QuickEntry } from './logic'
 import { entryMarks } from './marks'
 import { MarkCell, MarkPicker } from './MarkControls'
+import { SelectionBar, useSelection } from './Selection'
 import { SignActions } from './SignActions'
 import { AttachmentChips } from '../attachments/AttachmentChips'
 import { attachTo } from '../attachments/store'
@@ -47,8 +48,8 @@ interface Writer {
  * A page's bullets, each under its parent, one row of the grid per line: the signifiers (* !) sit in
  * the square before the bullet's sign, the sign fills a square, each level of indent is a square more,
  * and the text starts on the next dot. Tapping the sign opens what can be done with the bullet (conclude, cancel, migrate); tapping the
- * text writes on the line right there; holding the line opens its detailed editing (or, dragged, moves
- * it). The square before the sign puts a signifier on it. With `adder`, the page's next empty line comes
+ * text writes on the line right there; holding the line marks it, for others to be marked with a tap and dealt with
+ * together (or, dragged, moves it). The square before the sign puts a signifier on it. With `adder`, the page's next empty line comes
  * after them, and it can be moved among them (Tab, Page Up, Page Down) to write a bullet anywhere.
  */
 export function Bullets({
@@ -84,13 +85,14 @@ export function Bullets({
   // What hangs under a folded bullet is put away; the bullet shows how many.
   const lines = collapseLines(unfolded)
   const inside = insideCounts(unfolded)
+  const selection = useSelection()
   const { list, dragging, start } = useReorder(
     lines,
     (id, index) => void reorderEntry(page, id, fullIndex(all, lines, id, index)),
-    // Held and let go without moving: the detailed editing.
+    // Held and let go without moving: it is marked, and the next ones with a tap.
     (id) => {
       setEditing(undefined)
-      setSheet({ id })
+      selection.start(id)
     },
   )
   // The lines that change places with Avançar, Recuar, Subir and Descer glide there.
@@ -122,6 +124,13 @@ export function Bullets({
   useEffect(() => {
     if (editing && entries && !lines.some((l) => l.entry.id === editing)) setEditing(undefined)
   }, [editing, entries, lines])
+
+  // So does the marking, when none of the bullets marked is on the page any more.
+  const { ids, clear: letGo } = selection
+  const noneLeft = !!ids && !!entries && !lines.some((l) => ids.has(l.entry.id))
+  useEffect(() => {
+    if (noneLeft) letGo()
+  }, [noneLeft, letGo])
 
   if (!entries) return <SkeletonLines lines={3} />
   const selected = sheet && entries.find((e) => e.id === sheet.id)
@@ -174,8 +183,8 @@ export function Bullets({
         onSubmitMany={(quicks) => void writeMany(quicks)}
         focusTick={writerFocus.tick}
         focusType={writerFocus.type}
-        // Left blank or with Esc: back to the end of the page, at its first level.
-        onLeave={(back) => back && setWriter((now) => (now.after === undefined && now.depth === 0 ? now : { page: key, depth: 0 }))}
+        // Left: back to the end of the page, at its first level.
+        onLeave={() => setWriter((now) => (now.after === undefined && now.depth === 0 ? now : { page: key, depth: 0 }))}
       />
     </li>
   )
@@ -206,6 +215,7 @@ export function Bullets({
   }
 
   const rows: Line[] = lines
+  const chosen = ids ? lines.filter((line) => ids.has(line.entry.id)).map((line) => line.entry) : []
   return (
     <>
       {lines.length === 0 && empty !== '' && <p className="g-line pl-(--g) text-muted">{empty ?? 'Nada anotado ainda.'}</p>}
@@ -243,6 +253,8 @@ export function Bullets({
                 inside={inside.get(entry.id)}
                 onFold={() => toggleFold(entry)}
                 lifted={dragging?.id === entry.id ? dragging : undefined}
+                marked={ids?.has(entry.id)}
+                onToggle={() => selection.toggle(entry.id)}
               />
             ),
           ]),
@@ -255,6 +267,13 @@ export function Bullets({
             />
           )}
         </ul>
+      )}
+      {chosen.length > 0 && (
+        <>
+          <SelectionBar page={page} entries={chosen} all={entries} onDetails={(id) => setSheet({ id })} onClear={letGo} />
+          {/* On the computer the bar is over the end of the page: room for its last lines above it. */}
+          <div aria-hidden className="h-[calc(var(--g)*3)] max-lg:hidden" />
+        </>
       )}
       {selected && <EntrySheet page={page} entry={selected} draft={sheet.draft} onClose={() => setSheet(undefined)} />}
       {toMark && <MarkPicker entry={toMark} onClose={() => setMarking(undefined)} />}
@@ -279,6 +298,8 @@ function BulletRow({
   inside,
   onFold,
   lifted,
+  marked,
+  onToggle,
 }: {
   entry: Entry
   depth: number
@@ -294,6 +315,9 @@ function BulletRow({
   inside?: number
   onFold: () => void
   lifted?: Dragging
+  /** Whether it is among the bullets marked; undefined while none is being marked. */
+  marked?: boolean
+  onToggle: () => void
 }) {
   const closed = entry.status !== 'open'
   const cancelled = entry.status === 'cancelled'
@@ -312,7 +336,7 @@ function BulletRow({
         pressedWith.current = event.pointerType
         onHold(event)
       }}
-      // The computer's right click opens the detailed editing (the phone holds the line instead).
+      // The computer's right click opens the detailed editing (on the phone, hold the line and then Editar).
       onContextMenu={(event) => {
         const kind = (event.nativeEvent as globalThis.PointerEvent).pointerType || pressedWith.current
         if (kind === 'touch' || kind === 'pen') return
@@ -325,6 +349,17 @@ function BulletRow({
       )}
       style={{ ...indentStyle(depth), ...(lifted && { transform: `translateY(${lifted.dy}px)` }) }}
     >
+      {/* While bullets are being marked, a tap anywhere on the line puts it in or takes it out. */}
+      {marked !== undefined && (
+        <button
+          type="button"
+          aria-pressed={marked}
+          aria-label={`Marcar: ${entry.text}`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={onToggle}
+          className={cx('absolute inset-0 z-10 rounded-md transition', marked ? 'bg-accent/20 ring-1 ring-accent-ink/60 ring-inset' : 'hover:bg-ink/5')}
+        />
+      )}
       <MarkCell entry={entry} depth={depth} onClick={onMark} />
       {/* The sign opens what can be done with the bullet (conclude, cancel, migrate), each with its sign. */}
       <button

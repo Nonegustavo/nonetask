@@ -7,10 +7,14 @@ import type { Entry, Reflection, Settings } from './types'
 
 const fallbackSettings: Settings = { id: SETTINGS_ID, ...DEFAULT_SETTINGS, updatedAt: 0, deleted: 0, dirty: 0 }
 
+/**
+ * The settings, or undefined while they are read: for what draws itself by them (folded or open) to wait for them,
+ * instead of coming in by the defaults and changing its mind a moment later.
+ */
+export const useSettingsOnceRead = (): Settings | undefined => useLiveQuery(async () => (await db.settings.get(SETTINGS_ID)) ?? fallbackSettings, [])
+
 /** The settings; the defaults while they load. */
-export function useSettings(): Settings {
-  return useLiveQuery(() => db.settings.get(SETTINGS_ID), []) ?? fallbackSettings
-}
+export const useSettings = (): Settings => useSettingsOnceRead() ?? fallbackSettings
 
 /** The bullets of one page (not deleted); undefined while loading. */
 export function usePage(page: JournalPage): Entry[] | undefined {

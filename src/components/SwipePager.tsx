@@ -73,7 +73,8 @@ const onScreen = (target: Element) =>
 
 function ownsSwipe(target: EventTarget | null, pager: HTMLElement, anywhere: boolean): boolean {
   if (!(target instanceof Element)) return true
-  if (document.querySelector('[role="dialog"]')) return true
+  // Nor while a sheet is open, or bullets are being marked (they are this page's).
+  if (document.querySelector('[role="dialog"], [data-selecting]')) return true
   const owner = target.closest(OWNS_SWIPE)
   if (owner && !owner.hasAttribute('data-swipe-through')) return true
   // A pager inside this one moves its own pages; outside any pager, only a screen-wide one takes it.

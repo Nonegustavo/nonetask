@@ -2,9 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo } from 'react'
 import { useGridSnap } from '../../components/gridSnap'
 import { useToast } from '../../components/Toast'
-import { cx } from '../../components/ui'
+import { cx, Pending } from '../../components/ui'
 import { ChevronRight } from 'lucide-react'
-import { useSettings } from '../../db/hooks'
+import { useSettingsOnceRead } from '../../db/hooks'
 import { updateSettings } from '../../db/settings'
 import { db } from '../../db/schema'
 import type { DayKey } from '../../db/types'
@@ -18,7 +18,7 @@ import { toggleBill, toggleHabit } from './sync'
 export function useLinked(day: DayKey, today: DayKey): LinkedItem[] | undefined {
   const rows = useLiveQuery(() => db.mirror.toArray(), [])
   const events = useDeviceEvents(day)
-  return useMemo(() => (rows ? linkedItems(day, today, mirrorOf(rows), events) : undefined), [rows, day, today, events])
+  return useMemo(() => (rows && events ? linkedItems(day, today, mirrorOf(rows), events) : undefined), [rows, day, today, events])
 }
 
 const SOURCE_NAME = { workout: 'NoneFit', habit: 'NoneFit', bill: 'NoneCash', calendar: 'Google Agenda' } as const
@@ -33,10 +33,13 @@ const SOURCE_COLOR = { workout: 'text-app-fit', habit: 'text-app-fit', bill: 'te
  */
 export function LinkedLines({ day, today }: { day: DayKey; today: DayKey }) {
   const all = useLinked(day, today)
-  const { hideDone, linkedFolded } = useSettings()
+  const settings = useSettingsOnceRead()
+  const { hideDone, linkedFolded } = settings ?? {}
   const items = hideDone ? all?.filter((item) => !hiddenWithDone(item.state)) : all
   const toast = useToast()
-  if (!items || items.length === 0) return null
+  // Not before knowing whether they are folded: drawn open and then folding, they slid the page's bullets up.
+  if (!items || !settings) return <Pending />
+  if (items.length === 0) return null
 
   async function toggle(item: LinkedItem) {
     if (!item.action) return

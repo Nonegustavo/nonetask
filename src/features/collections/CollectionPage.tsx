@@ -1,17 +1,20 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Eye, EyeOff, Paintbrush, Pencil, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { Confirm, Modal } from '../../components/Modal'
 import { useToast } from '../../components/Toast'
 import { Button, Field, IconButton, Page, Switch, TextInput } from '../../components/ui'
 import { usePage } from '../../db/hooks'
 import { db } from '../../db/schema'
+import { useWide } from '../../lib/useWide'
 import { Bullets } from '../journal/Bullets'
 import { CopyPageButton } from '../journal/CopyPageButton'
 import { DrawingSheet } from '../drawing/DrawingSheet'
+import { Cover } from './Cover'
 import { CoverLibrary } from './CoverLibrary'
 import { Backlinks } from './Backlinks'
+import { rememberCollection } from './last'
 import { deleteCollection, renameCollection, restoreCollection, setCover, updateCollection } from './store'
 import { TrackerGrid } from './TrackerGrid'
 
@@ -20,12 +23,18 @@ export default function CollectionPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const toast = useToast()
+  const wide = useWide()
   // null: read, and not there.
   const collection = useLiveQuery(async () => (await db.collections.get(id)) ?? null, [id])
   const entries = usePage({ log: 'collection', collection: id })
   const [setting, setSetting] = useState<{ title: string; hint: string; tracker: boolean; template: boolean }>()
   const [deleting, setDeleting] = useState(false)
   const [drawing, setDrawing] = useState(false)
+
+  const there = !!collection && !collection.deleted
+  useEffect(() => {
+    if (there) rememberCollection(id)
+  }, [there, id])
 
   if (collection === null || collection?.deleted) return <Navigate to="/colecoes" replace />
 
@@ -38,7 +47,9 @@ export default function CollectionPage() {
   return (
     <Page
       title={collection?.title ?? ''}
-      back={{ to: '/colecoes', label: 'Coleções' }}
+      lead={collection && <Cover collection={collection} />}
+      // On the computer the list is beside it.
+      back={wide ? undefined : { to: '/colecoes', label: 'Coleções' }}
       actions={
         <>
           <CopyPageButton page={{ log: 'collection', collection: id }} title={collection?.title ?? ''} hideDone={!!collection?.hideDone} />

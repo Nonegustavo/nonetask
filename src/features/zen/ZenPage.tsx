@@ -5,6 +5,8 @@ import { useTheme } from '../../components/Layout'
 import { IconButton, cx } from '../../components/ui'
 import { usePage, useSettings } from '../../db/hooks'
 import { formatDay } from '../../lib/dates'
+import { isAndroidApp } from '../../lib/platform'
+import { scrollScreen } from '../../lib/scroll'
 import { useToday } from '../../lib/useToday'
 import { Bullets } from '../journal/Bullets'
 import type { JournalPage } from '../journal/logic'
@@ -36,14 +38,15 @@ export default function ZenPage() {
   const leave = useRef(() => {})
   // Back where it came from (the day's page, on the day it showed); opened straight here, to that day.
   leave.current = () => {
-    if (key !== 'default') navigate(-1)
+    // (In the Android app there is no history to go back in: src/lib/back.ts.)
+    if (key !== 'default' && !isAndroidApp()) navigate(-1)
     else navigate(day === today ? '/' : `/?dia=${day}`, { replace: true })
   }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      // A sheet open over the page closes first.
-      if (event.key === 'Escape' && !document.querySelector('[role="dialog"]')) leave.current()
+      // A sheet open over the page closes first, and bullets marked are let go.
+      if (event.key === 'Escape' && !document.querySelector('[role="dialog"], [data-selecting]')) leave.current()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -51,7 +54,7 @@ export default function ZenPage() {
 
   // The screen opens at its top, like any other.
   useEffect(() => {
-    window.scrollTo(0, 0)
+    scrollScreen(0)
   }, [])
 
   const [hint, setHint] = useState(true)
@@ -78,11 +81,14 @@ export default function ZenPage() {
   return (
     <div
       data-tone="today"
+      data-scroller=""
+      // The phone's Back leaves it, as Esc does.
+      data-closes-on-back=""
       onPointerUp={tapped}
-      className="flex min-h-dvh touch-manipulation flex-col bg-plane px-3 pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)] sm:px-6 lg:py-8"
+      className="flex min-h-dvh touch-manipulation flex-col bg-plane px-3 pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),1rem)] max-lg:h-dvh max-lg:overflow-y-auto max-lg:overscroll-contain sm:px-6 lg:py-8"
     >
       <h1 className="sr-only">Modo zen, {formatDay(day)}</h1>
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 shrink-0 flex-col">
         <div className="mb-2 flex justify-end">
           <IconButton label="Sair do modo zen" onClick={() => leave.current()} className="text-muted">
             <X size={20} />

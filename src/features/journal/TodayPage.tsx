@@ -1,15 +1,15 @@
-import { Eye, EyeOff, Leaf, Library, Search } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { Eye, EyeOff, Leaf, Search } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { DayPager } from '../../components/DayPager'
 import type { PagerDrag } from '../../components/SwipePager'
-import { IconButton, Page } from '../../components/ui'
-import { usePage, useSettings } from '../../db/hooks'
+import { IconButton, Page, SkeletonLines } from '../../components/ui'
+import { usePage, useSettings, useSettingsOnceRead } from '../../db/hooks'
 import { updateSettings } from '../../db/settings'
 import { holidayOn, holidaySettings } from '../../lib/holidays'
 import { formatDay, relativeDay, shiftDay, type DayKey } from '../../lib/dates'
 import { useToday } from '../../lib/useToday'
-import { LinkedLines } from '../linked/LinkedLines'
+import { LinkedLines, useLinked } from '../linked/LinkedLines'
 import { Bullets } from './Bullets'
 import { CopyPageButton } from './CopyPageButton'
 import { MonthBlock, OthersBlock } from './DayAside'
@@ -75,15 +75,11 @@ export default function TodayPage() {
           <IconButton label="Procurar" onClick={() => navigate('/busca')}>
             <Search size={19} />
           </IconButton>
-          {/* The collections (pages by subject): the computer has them in its menu. */}
-          <IconButton label="Coleções" className="lg:hidden" onClick={() => navigate('/colecoes')}>
-            <Library size={19} />
-          </IconButton>
-          {/* Done tasks and events: shown (crossed) or left off the page. */}
           {/* Modo zen: the day's tasks alone on the screen. */}
           <IconButton label="Modo zen" onClick={() => navigate(day === today ? '/zen' : `/zen?dia=${day}`)}>
             <Leaf size={19} />
           </IconButton>
+          {/* Done tasks and events: shown (crossed) or left off the page. */}
           <IconButton
             label={hideDone ? 'Mostrar concluídas' : 'Ocultar concluídas'}
             aria-pressed={!!hideDone}
@@ -93,8 +89,8 @@ export default function TodayPage() {
           </IconButton>
         </>
       }
+      bar={<WeekStrip day={marked} today={today} onPick={turn} />}
     >
-      <WeekStrip day={marked} today={today} onPick={turn} />
       <div className="flex flex-1 flex-col lg:flex-row">
         <div className="flex min-w-0 flex-1 flex-col">
           <DayPager date={day} onChange={turn} onDrag={dragging}>
@@ -113,13 +109,28 @@ export default function TodayPage() {
   )
 }
 
+/** The longest a day's bullets wait for what comes above them. */
+const LINKED_WAIT_MS = 600
+
 /** One day's sheet. Every block on it is a whole number of the grid's rows, so the lines stay on the dots. */
 function DayPaper({ day, today, autoFocus }: { day: DayKey; today: DayKey; autoFocus: boolean }) {
   const page: JournalPage = { log: 'daily', date: day }
   const entries = usePage(page)
-  const settings = useSettings()
-  const holiday = holidayOn(day, holidaySettings(settings.holidays))
-  const { hideDone } = settings
+  const settings = useSettingsOnceRead()
+  const holiday = holidayOn(day, holidaySettings(settings?.holidays))
+  const hideDone = !!settings?.hideDone
+  // The bullets come in once everything above them is known (the other apps' lines, folded or not), already in
+  // their place, instead of coming in first and being pushed from it.
+  const linked = useLinked(day, today)
+  const read = settings !== undefined && linked !== undefined
+  const [settled, setSettled] = useState(false)
+  useLayoutEffect(() => {
+    if (settled) return
+    if (read && entries !== undefined) return setSettled(true)
+    // The phone's calendar may take its time: the page doesn't wait for it longer than this.
+    const timer = setTimeout(() => setSettled(true), LINKED_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [settled, read, entries])
   // The repeating bullets of today, or of a day ahead being planned, are written on its page. A day
   // that passed keeps what it had.
   useEffect(() => {
@@ -143,10 +154,16 @@ function DayPaper({ day, today, autoFocus }: { day: DayKey; today: DayKey; autoF
           </p>
         </div>
       </header>
-      <LinkedLines day={day} today={today} />
-      <Bullets page={page} entries={entries} empty="" adder={{ autoFocus }} />
+      {settled ? (
+        <>
+          <LinkedLines day={day} today={today} />
+          <Bullets page={page} entries={entries} empty="" adder={{ autoFocus }} hideDone={hideDone} />
+        </>
+      ) : (
+        <SkeletonLines lines={3} />
+      )}
       {/* Hiding what's done hides the day's reflection too: the page keeps only what's still to do. */}
-      {!hideDone && (
+      {settled && !hideDone && (
         <div className="mt-(--g)">
           <ReflectionCard page={{ date: day }} title="Reflexão do dia" onPaper />
         </div>

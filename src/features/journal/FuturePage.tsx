@@ -60,7 +60,7 @@ function FutureMonth({
   const days = dated && summaryLines(dated).sort((a, b) => a.date!.localeCompare(b.date!) || (a.time ?? '').localeCompare(b.time ?? ''))
   return (
     <section aria-label={monthLabel(month)} className={first ? undefined : 'mt-(--g)'}>
-      <h2 id={`mes-${month}`} className="g-line scroll-mt-[calc(var(--page-head,6rem)+0.5rem)] font-display font-semibold first-letter:uppercase">
+      <h2 id={`mes-${month}`} className="g-line scroll-mt-2 lg:scroll-mt-[calc(var(--page-head,6rem)+0.5rem)] font-display font-semibold first-letter:uppercase">
         {monthLabel(month)}
       </h2>
       <Bullets page={page} entries={list} empty="" adder={{ placeholder: 'Para este mês…' }} />

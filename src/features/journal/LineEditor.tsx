@@ -12,6 +12,7 @@ import { Dictation } from '../attachments/Dictation.tsx'
 import { canRecord } from '../attachments/recorder'
 import { addPhoto } from '../attachments/store'
 import { feedback } from '../../lib/haptics'
+import { onKeyboardDown } from '../../lib/keyboard'
 import { leadingSigns, nextType, parseQuick, type QuickEntry } from './logic'
 import { Formatted } from './Formatted'
 import { hasTags } from './tags'
@@ -48,7 +49,7 @@ export interface LineMoves {
  * Tab puts the line one square in (under the one above), Shift+Tab one square out, Page Down and Page
  * Up move it a line down or up. On the phone, while the line is being written, the same four moves sit
  * above the keyboard. Enter keeps what's written (a bullet opened on the page then opens a new line
- * under it); Esc leaves.
+ * under it); so does leaving the line, by a tap outside it or by putting the phone's keyboard down. Esc leaves.
  */
 export function LineEditor({
   start,
@@ -81,8 +82,8 @@ export function LineEditor({
   /** Editing: the line was left (`keep`: with what it says now, or without it, for Esc; `next`: by Enter,
    * so a new line opens under it). */
   onClose?: (quick: QuickEntry | undefined, keep: boolean, next?: boolean) => void
-  /** The next empty line was left (`back`: with nothing written, or with Esc), so it can go back to its place. */
-  onLeave?: (back: boolean) => void
+  /** The next line was left, so it can go back to its place (what was written on it is a bullet by then). */
+  onLeave?: () => void
   /** Editing: what is attached while editing goes on the bullet at once (an image pasted). */
   onAttachNow?: (attachment: Attachment) => void
   /** Each time it changes, the line takes the keyboard (a bullet above was left with Enter)… */
@@ -106,6 +107,10 @@ export function LineEditor({
   const [attaching, setAttaching] = useState<AttachTab>()
   const [dictating, setDictating] = useState(false)
   const attachingNow = useRef(false)
+  const choosingNow = useRef(false)
+  choosingNow.current = choosing
+  const dictatingNow = useRef(false)
+  dictatingNow.current = dictating
   const [focused, setFocused] = useState(false)
   const form = useRef<HTMLFormElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -114,6 +119,10 @@ export function LineEditor({
   // The line was written with Enter (not the ✓): an opened bullet then opens a new line under it.
   const byEnter = useRef(false)
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const stay = () => {
+    clearTimeout(leaving.current)
+    leaving.current = undefined
+  }
   const formatted = hasInline(text) || hasTags(text)
   // The next empty line shows a + until something is written on it (or a kind is picked): then its sign.
   const blank = !editing && !text && !kindTaken && attach.length === 0
@@ -156,11 +165,35 @@ export function LineEditor({
   }
 
   const empty = !text.trim() && attach.length === 0
-  const current = useRef({ quick, onClose, onLeave, empty })
-  current.current = { quick, onClose, onLeave, empty }
+  /** The next line, written: it becomes a bullet and the field is empty again. */
+  const write = () => {
+    if (!quick) return
+    feedback('add')
+    onSubmit(quick)
+    setText('')
+    setTime('')
+    setMarks([])
+    setAttach([])
+    setKindTaken(false)
+  }
+  const current = useRef({ quick, onClose, onLeave, empty, write })
+  current.current = { quick, onClose, onLeave, empty, write }
   // Esc on the next empty line: it goes back to its place when the keyboard leaves it.
   const cancelled = useRef(false)
-  useEffect(() => () => clearTimeout(leaving.current), [])
+  /** The line was left: what it says is kept, as it is. */
+  const left = () => {
+    stay()
+    const { quick, onClose, onLeave, empty, write } = current.current
+    if (editing) return onClose?.(quick, true)
+    const esc = cancelled.current
+    cancelled.current = false
+    if (!esc && !empty) write()
+    onLeave?.()
+  }
+  const leftNow = useRef(left)
+  leftNow.current = left
+  // Gone from the page before the wait was over (another screen, another day): kept all the same.
+  useEffect(() => () => void (leaving.current !== undefined && leftNow.current()), [])
 
   function change(written: string) {
     // One bullet is one line: a line break (pasted) becomes a space.
@@ -203,17 +236,10 @@ export function LineEditor({
   function submit(event: FormEvent) {
     event.preventDefault()
     if (editing) {
-      clearTimeout(leaving.current)
+      stay()
       return onClose?.(quick, true, byEnter.current)
     }
-    if (!quick) return
-    feedback('add')
-    onSubmit(quick)
-    setText('')
-    setTime('')
-    setMarks([])
-    setAttach([])
-    setKindTaken(false)
+    write()
   }
 
   function cycle() {
@@ -282,7 +308,7 @@ export function LineEditor({
     } else if (event.key === 'Escape') {
       event.preventDefault()
       if (editing) {
-        clearTimeout(leaving.current)
+        stay()
         onClose?.(undefined, false)
       } else {
         cancelled.current = true
@@ -313,42 +339,54 @@ export function LineEditor({
     }
   }, [focused])
 
+  // The keyboard put down (its own arrow, or the phone's back) leaves the line, and so does a tap anywhere
+  // outside it: the browser alone keeps the field as it was. The sheets the line opens, and the bar above the
+  // keyboard, are still the line's.
+  useEffect(() => {
+    if (!focused) return
+    const leave = () => {
+      if (document.activeElement === input.current && !attachingNow.current) input.current?.blur()
+    }
+    const tapped = (event: MouseEvent) => {
+      const target = event.target as Element | null
+      if (!target || form.current?.contains(target) || target.closest('[data-line-bar], [role="dialog"]')) return
+      if (form.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+    }
+    const stop = onKeyboardDown(leave)
+    document.addEventListener('click', tapped, true)
+    return () => {
+      stop()
+      document.removeEventListener('click', tapped, true)
+    }
+  }, [focused])
+
   return (
     <form
       ref={form}
       onSubmit={submit}
       onFocus={() => {
-        clearTimeout(leaving.current)
+        stay()
         cancelled.current = false
         setFocused(true)
       }}
       onBlur={(event) => {
         if (form.current?.contains(event.relatedTarget as Node | null)) return
         setFocused(false)
-        if (!editing) {
-          // The next empty line left blank (or with Esc) goes back to the end of the page, at the left.
-          clearTimeout(leaving.current)
-          leaving.current = setTimeout(() => {
-            if (moving.current || choosing || dictating || attachingNow.current || form.current?.contains(document.activeElement)) return
-            const back = cancelled.current || current.current.empty
-            cancelled.current = false
-            current.current.onLeave?.(back)
-          }, 400)
-          return
-        }
-        // Leaving a bullet keeps what it says. Not when the line only moved (it comes back to the
-        // keyboard), nor while the signifiers are being picked.
-        clearTimeout(leaving.current)
+        // Leaving the line keeps what it says (the next line, with something written, becomes a bullet and goes
+        // back to the end of the page; left blank, or with Esc, it only goes back). Not when the line only moved
+        // (it comes back to the keyboard), nor while something of it is open (the signifiers, an attachment).
+        stay()
         leaving.current = setTimeout(() => {
-          if (moving.current || choosing || attachingNow.current || form.current?.contains(document.activeElement)) return
-          current.current.onClose?.(current.current.quick, true)
+          leaving.current = undefined
+          if (moving.current || choosingNow.current || dictatingNow.current || attachingNow.current || form.current?.contains(document.activeElement)) return
+          leftNow.current()
         }, 400)
       }}
       className={cx(
         'g-line relative flex items-start',
-        // Kept clear of the page's title and the week strip at the top, and of the moves bar (and its
-        // options) at the bottom, when it scrolls into sight.
-        'scroll-mt-[calc(var(--page-head,env(safe-area-inset-top))+6.5rem)] scroll-mb-40',
+        // Kept clear of the moves bar (and its options) at the bottom when it scrolls into sight, and, on the
+        // computer, of the page's title and the week strip over the top.
+        'scroll-mt-2 scroll-mb-24 lg:scroll-mt-[calc(var(--page-head,env(safe-area-inset-top))+6.5rem)] lg:scroll-mb-40',
         editing && 'rounded-md bg-surface-2/60',
       )}
       style={{ paddingLeft: `calc(var(--g) * ${depth})` }}
@@ -600,7 +638,7 @@ function MovesBar({
     </button>
   )
   return (
-    <div className="fixed inset-x-0 bottom-0 z-50 lg:hidden">
+    <div data-line-bar="" className="fixed inset-x-0 bottom-0 z-50 lg:hidden">
       {open && (
         <div
           role="group"

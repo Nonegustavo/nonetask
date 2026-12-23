@@ -69,7 +69,7 @@ export interface Dragging {
 /**
  * Holding a line lifts it; dragging moves it up and down among its siblings, and letting go puts it
  * there (`onDrop` with its new place). Letting go of a lifted line without moving it is a long press
- * (`onPress`: the line's detailed editing opens). Until the hold is over, the finger scrolls and turns
+ * (`onPress`: the line is marked). Until the hold is over, the finger scrolls and turns
  * the page as always; once the line is up, the page stays still. A tap still opens the line.
  */
 export function useReorder(lines: Line[], onDrop: (id: string, index: number) => void, onPress?: (id: string) => void) {
@@ -142,7 +142,7 @@ export function useReorder(lines: Line[], onDrop: (id: string, index: number) =>
         }
         window.addEventListener('click', swallow, { capture: true, once: true })
         setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 400)
-        // Held and let go where it was: the detailed editing, not a move.
+        // Held and let go where it was: a long press, not a move.
         const still = Math.abs(e.clientY - y0) <= SLOP && Math.abs(e.clientX - x0) <= SLOP * 2
         if (e.type === 'pointerup') {
           if (still && onPress) onPress(entry.id)
