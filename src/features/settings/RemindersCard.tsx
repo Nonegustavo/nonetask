@@ -1,7 +1,9 @@
+import { useEffect } from 'react'
 import { Button, Card, Field, Select, Switch } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import { updateSettings } from '../../db/settings'
 import { isAndroidApp } from '../../lib/platform'
+import { askBattery, openAppSettings, useBatteryStatus, watchBattery } from '../reminders/battery'
 import { askExact, askNotifications, reminderSetting, useReminderStatus } from '../reminders/native'
 
 const BEFORE = [0, 5, 10, 15, 30, 60]
@@ -47,6 +49,8 @@ export function RemindersCard() {
 
 function PhoneStatus() {
   const status = useReminderStatus()
+  const battery = useBatteryStatus()
+  useEffect(() => watchBattery(), [])
   return (
     <div className="space-y-2 text-sm">
       {status.display && status.display !== 'granted' ? (
@@ -58,7 +62,7 @@ function PhoneStatus() {
         </div>
       ) : status.exact && status.exact !== 'granted' ? (
         <div className="flex items-center justify-between gap-3">
-          <p className="text-ink-2">Sem a permissão de alarmes, o Android pode atrasar um lembrete alguns minutos.</p>
+          <p className="text-ink-2">Sem a permissão de alarmes, o Android pode atrasar um lembrete em até uma hora.</p>
           <Button size="sm" onClick={() => void askExact()}>
             Permitir
           </Button>
@@ -69,6 +73,23 @@ function PhoneStatus() {
             {status.set === 0 ? 'Nenhum lembrete marcado agora.' : `${status.set} ${status.set === 1 ? 'lembrete marcado' : 'lembretes marcados'} no celular.`}
           </p>
         )
+      )}
+      {/* The phone's battery saving holds an app's alarms, exact ones too: asked here, answered in Android's own question. */}
+      {status.display === 'granted' && battery && !battery.unrestricted && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-ink-2">O celular segura os lembretes para economizar bateria, e eles podem chegar horas depois.</p>
+          <Button size="sm" className="shrink-0" onClick={() => void askBattery()}>
+            Liberar
+          </Button>
+        </div>
+      )}
+      {status.display === 'granted' && battery?.xiaomi && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-muted">No Xiaomi, nos ajustes do app, ligue o Início automático e deixe a Economia de bateria em Sem restrições.</p>
+          <Button size="sm" variant="ghost" className="shrink-0" onClick={() => void openAppSettings()}>
+            Abrir
+          </Button>
+        </div>
       )}
       {status.error && <p className="text-xs text-[var(--critical)]">Não consegui marcar os lembretes: {status.error}</p>}
     </div>

@@ -10,15 +10,15 @@ import { monthLabel, monthOf, shiftMonth } from '../../lib/months'
 import { useToday } from '../../lib/useToday'
 import { indexOrder } from '../collections/store'
 import type { JournalPage } from './logic'
-import { Sign, type SignShape } from './Sign'
+import { isStruck, Sign, signShape, type SignShape } from './Sign'
 import { moveFromTrash } from '../trash/store'
 import { migrate, setStatus } from './store'
 
 type Step = 'main' | 'month' | 'day' | 'collection'
 
 /**
- * What a tap on a bullet's sign offers, each with the sign it leaves: × concluir, riscado cancelar,
- * > amanhã, > um mês, > um dia, < uma coleção. Opened in place of checking it off at once.
+ * What a tap on a bullet's sign offers, each with the sign it leaves: × concluir, riscado cancelar (a task
+ * or an event), > amanhã, > um mês, > um dia, < uma coleção. Opened in place of checking it off at once.
  */
 export function SignActions({ entry, fromTrash, onClose }: { entry: Entry; fromTrash?: boolean; onClose: () => void }) {
   const today = useToday()
@@ -44,7 +44,9 @@ export function SignActions({ entry, fromTrash, onClose }: { entry: Entry; fromT
         <ul className="space-y-1.5">
           {fromTrash && <Row shape="migrated" label="Migrar para hoje" onClick={go({ log: 'daily', date: today })} />}
           {!fromTrash && entry.type !== 'note' && open && <Row shape="done" label="Concluir" onClick={act(() => setStatus(entry.id, 'done'), 'done')} />}
-          {!fromTrash && entry.type === 'task' && open && <Row shape="cancelled" label="Cancelar" onClick={act(() => setStatus(entry.id, 'cancelled'))} />}
+          {!fromTrash && entry.type !== 'note' && open && (
+            <Row shape={signShape(entry.type, 'cancelled')} label="Cancelar" onClick={act(() => setStatus(entry.id, 'cancelled'))} />
+          )}
           {!fromTrash && closed && <Row shape={entry.type === 'event' ? 'event' : 'task'} label="Reabrir" onClick={act(() => setStatus(entry.id, 'open'))} />}
           {movable && (
             <>
@@ -107,7 +109,7 @@ function Row({ shape, label, more, onClick }: { shape: SignShape; label: ReactNo
         <span className="text-accent-ink">
           <Sign shape={shape} />
         </span>
-        <span className={cx('flex-1', shape === 'cancelled' && 'line-through')}>{label}</span>
+        <span className={cx('flex-1', isStruck(shape) && 'line-through')}>{label}</span>
         {more && <span aria-hidden className="text-muted">›</span>}
       </button>
     </li>

@@ -42,7 +42,7 @@ const pulled = new WeakMap<HTMLElement, Pulled>()
 /** What a copy of the page doesn't carry: a picture already loaded, what was typed or chosen in a field. */
 const KEPT = 'img, input, select, textarea'
 
-interface Copy {
+export interface Copy {
   layer: HTMLElement
   /** What the copy takes from the sheet itself once that is off the page, each with the copy of it that gives way. */
   kept: [from: Element, copy: Element][]
@@ -50,8 +50,11 @@ interface Copy {
   scrolled: [index: number, left: number, top: number][]
 }
 
-/** A copy of a sheet's layer (the veil and the sheet) as it looks now, for the page: it shows, and that is all. */
-function copyOf(layer: HTMLElement): Copy {
+/**
+ * A copy of a sheet's layer (the veil and the sheet) as it looks now, for the page: it shows, and that is all. A
+ * screen that leaves over another is copied the same way (screenMotion.ts).
+ */
+export function copyOf(layer: HTMLElement): Copy {
   const copy = layer.cloneNode(true) as HTMLElement
   copy.inert = true
   copy.setAttribute('aria-hidden', 'true')

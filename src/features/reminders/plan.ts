@@ -21,6 +21,38 @@ export interface Reminder {
   day: DayKey
 }
 
+/** A reminder as set on the phone: the plan's, on the channel that vibrates or the quiet one. */
+export type SetReminder = Reminder & { channel: string }
+
+/**
+ * What a reminder set on the phone says and how it was set; one that would say something else now is set
+ * again. The icon is part of it (for the ones set before it was named on each), and so is ringing at the
+ * minute (the ones set before the phone allowed it were left for when Android wanted).
+ */
+export const reminderSignature = (r: SetReminder, icon: string, exact: boolean): string =>
+  `${r.at}|${r.title}|${r.body}|${r.channel}|${icon}|${exact ? 'exato' : 'aproximado'}`
+
+/**
+ * What to change on the phone for its reminders to match the plan: which of the pending ones to cancel
+ * (gone from the plan, or saying something else than when they were set) and which of the plan to set.
+ * `before` is what each said when it was set, by its number. With `all`, every one is set again.
+ */
+export function reminderChanges<T extends { id: number }>(
+  plan: T[],
+  pending: number[],
+  before: Record<string, string>,
+  sign: (reminder: T) => string,
+  all = false,
+): { cancel: number[]; set: T[] } {
+  const wanted = new Map(plan.map((r) => [r.id, r]))
+  const cancel = pending.filter((id) => {
+    const r = wanted.get(id)
+    return all || !r || before[String(id)] !== sign(r)
+  })
+  const kept = new Set(pending.filter((id) => !cancel.includes(id)))
+  return { cancel, set: plan.filter((r) => !kept.has(r.id)) }
+}
+
 /** A positive 31-bit number from a text (FNV-1a), never 0. */
 export function notificationId(key: string): number {
   let hash = 0x811c9dc5

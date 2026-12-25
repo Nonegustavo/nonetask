@@ -17,6 +17,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ShareInPlugin.class);
         registerPlugin(RecorderPlugin.class);
         registerPlugin(CalendarPlugin.class);
+        registerPlugin(BatterySaverPlugin.class);
         super.onCreate(savedInstanceState);
         // The page scrolls with no bar on its side, as the notebook has none (CSS can't hide the WebView's own).
         bridge.getWebView().setVerticalScrollBarEnabled(false);

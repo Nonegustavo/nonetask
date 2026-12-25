@@ -121,7 +121,8 @@ export type EntryLog = 'daily' | 'monthly' | 'future' | 'collection'
 
 /**
  * What became of a task: still open (•), done (×), migrated to another page (>), scheduled to a month
- * ahead (<), or dropped (struck through). Events and notes stay 'open'.
+ * ahead (<), or dropped (struck through). An event is open, done or dropped too (and migrated, from a
+ * month's list); notes stay 'open'.
  */
 export type EntryStatus = 'open' | 'done' | 'migrated' | 'scheduled' | 'cancelled'
 

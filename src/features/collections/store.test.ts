@@ -4,7 +4,7 @@ import { NoneTaskDB } from '../../db/schema'
 import { pageRows } from '../../db/pages'
 import { addEntry, migrate } from '../journal/store'
 import { isOn } from '../journal/logic'
-import { createCollection, deleteCollection, indexOrder, openCounts, renameCollection, restoreCollection, updateCollection } from './store'
+import { archiveCollection, createCollection, deleteCollection, indexOrder, moveCollection, openCounts, placeAmongAll, renameCollection, restoreCollection, updateCollection } from './store'
 import { BUILT_IN, modelOf } from './templates'
 
 let n = 0
@@ -20,6 +20,31 @@ describe('collections', () => {
     expect(index.map((c) => c.title)).toEqual(['Livros', 'Mudança'])
     expect(index.map((c) => c.order)).toEqual([0, 1])
     expect(await db.collections.get(b.id)).toMatchObject({ dirty: 1, deleted: 0 })
+  })
+
+  it('are dropped among the listed ones, the archived ones keeping their places', async () => {
+    const db = newDb()
+    const made = []
+    for (const title of ['Livros', 'Horta', 'Viagem', 'Receitas']) made.push(await createCollection(title, undefined, db))
+    const [books, garden, , recipes] = made
+    await archiveCollection(garden.id, true, db)
+    const read = async () => indexOrder(await db.collections.toArray())
+    const titles = async (archived = true) => indexOrder(await db.collections.toArray(), archived).map((c) => c.title)
+    const drop = async (id: string, index: number) => {
+      const all = await read()
+      await moveCollection(id, placeAmongAll(all, all.filter((c) => !c.archived), id, index), db)
+    }
+    // "Receitas" before the second of the others listed (Livros, Viagem).
+    await drop(recipes.id, 1)
+    expect(await titles(false)).toEqual(['Livros', 'Receitas', 'Viagem'])
+    expect(await titles()).toEqual(['Livros', 'Horta', 'Receitas', 'Viagem'])
+    // "Livros" after the last one listed.
+    await drop(books.id, 2)
+    expect(await titles(false)).toEqual(['Receitas', 'Viagem', 'Livros'])
+    expect(await titles()).toEqual(['Horta', 'Receitas', 'Viagem', 'Livros'])
+    // And back to the top.
+    await drop(books.id, 0)
+    expect(await titles()).toEqual(['Horta', 'Livros', 'Receitas', 'Viagem'])
   })
 
   it('keep their own bullets, apart from the days and months', async () => {

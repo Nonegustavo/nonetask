@@ -102,6 +102,13 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Reminders at the minute. The notifications plugin declares SCHEDULE_EXACT_ALARM, which Android 14+
+         denies until the user allows it in the settings; this one is granted with the install. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Android's question about the battery (BatterySaverPlugin), asked from Ajustes > Lembretes: a phone
+         that saves battery holds the app's alarms for hours, exact ones included. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <!-- Android 11+: lets the app find the speech recognizer that writes down what was recorded. -->
     <queries>
         <intent>

@@ -10,8 +10,10 @@ const key = (element: Element): string => element.getAttribute('data-entry-id') 
  * Lines that change places glide there instead of jumping: `arm()` notes where each line is, just before
  * a move (Avançar, Recuar, Subir, Descer), and once the page draws them in their new places each line
  * slides from where it was. The move itself is saved at once; only the drawing eases.
+ *
+ * A list of something else says which of its elements are its lines (`lines`) and how each is told apart (`keyOf`).
  */
-export function useSwapMotion(list: RefObject<HTMLElement | null>): () => void {
+export function useSwapMotion(list: RefObject<HTMLElement | null>, lines: string = LINES, keyOf: (element: Element) => string = key): () => void {
   const before = useRef<{ at: number; tops: Map<string, number> }>(undefined)
 
   useLayoutEffect(() => {
@@ -23,8 +25,8 @@ export function useSwapMotion(list: RefObject<HTMLElement | null>): () => void {
       return
     }
     const moved: [HTMLElement, number][] = []
-    for (const element of root.querySelectorAll<HTMLElement>(LINES)) {
-      const was = pending.tops.get(key(element))
+    for (const element of root.querySelectorAll<HTMLElement>(lines)) {
+      const was = pending.tops.get(keyOf(element))
       if (was === undefined) continue
       const dy = was - element.getBoundingClientRect().top
       if (Math.abs(dy) > 1) moved.push([element, dy])
@@ -45,7 +47,7 @@ export function useSwapMotion(list: RefObject<HTMLElement | null>): () => void {
     const root = list.current
     if (!root) return
     const tops = new Map<string, number>()
-    for (const element of root.querySelectorAll(LINES)) tops.set(key(element), element.getBoundingClientRect().top)
+    for (const element of root.querySelectorAll(lines)) tops.set(keyOf(element), element.getBoundingClientRect().top)
     before.current = { at: performance.now(), tops }
   }
 }

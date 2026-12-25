@@ -185,23 +185,21 @@ export function legendOf(settings: Record<string, unknown> | undefined): string 
 
 const SIGNS: Record<string, string> = { done: '×', migrated: '>', scheduled: '<' }
 
+/** What became of a task, in words. */
+const BECAME: Record<string, string> = {
+  done: ' (feita)',
+  migrated: ' (migrada)',
+  scheduled: ' (agendada para um mês à frente)',
+  cancelled: ' (cancelada)',
+}
+
 /** One bullet as a line of the page: its sign, its marks, its time and text, and what became of it. */
 export function bulletLine(entry: Row<EntryData>, depth: number): string {
   const { data } = entry
   const sign = data.type === 'event' ? '○' : data.type === 'note' ? '–' : (SIGNS[data.status ?? ''] ?? '•')
   const marks = marksOf(data)
-  const status =
-    data.type !== 'task'
-      ? ''
-      : data.status === 'done'
-        ? ' (feita)'
-        : data.status === 'migrated'
-          ? ' (migrada)'
-          : data.status === 'scheduled'
-            ? ' (agendada para um mês à frente)'
-            : data.status === 'cancelled'
-              ? ' (cancelada)'
-              : ''
+  // Of an event, only that it was called off: it must not read as one still to come.
+  const status = data.type === 'task' ? (BECAME[data.status ?? ''] ?? '') : data.type === 'event' && data.status === 'cancelled' ? ' (cancelado)' : ''
   const carried = data.type === 'task' && data.status === 'open' && (data.migrationCount ?? 0) > 0 ? ` (migrada ${data.migrationCount}×)` : ''
   const title = typeof data.note?.title === 'string' ? data.note.title.replace(/\s+/g, ' ').trim().slice(0, 80) : ''
   const note = data.note ? (title ? ` [veio da nota "${title}" do NoneNote]` : ' [veio de uma nota do NoneNote]') : ''

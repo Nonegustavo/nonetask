@@ -63,6 +63,16 @@ describe('pages', () => {
     ])
   })
 
+  it('says what became of a task, and of an event only that it was called off', () => {
+    const lines = pageText([
+      entry('t', { text: 'Pagar a conta', status: 'cancelled', order: 0 }),
+      entry('e', { text: 'Jantar', type: 'event', time: '20:00', status: 'cancelled', order: 1 }),
+      entry('f', { text: 'Treino', type: 'event', status: 'done', order: 2 }),
+      entry('n', { text: 'Lembrete', type: 'note', status: 'cancelled', order: 3 }),
+    ] as never)
+    expect(lines).toEqual(['• Pagar a conta (cancelada)', '○ 20:00 Jantar (cancelado)', '○ Treino', '– Lembrete'])
+  })
+
   it('moves months across the year', () => {
     expect(shiftMonth('2026-12', 1)).toBe('2027-01')
     expect(shiftMonth('2027-01', -1)).toBe('2026-12')

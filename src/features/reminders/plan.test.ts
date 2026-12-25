@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../db/types'
 import { dayTime } from '../../lib/dates'
-import { aheadLabel, notificationId, reminderPlan } from './plan'
+import { aheadLabel, notificationId, reminderChanges, reminderPlan, reminderSignature, type SetReminder } from './plan'
 
 let seq = 0
 const entry = (fields: Partial<Entry> = {}): Entry => ({
@@ -89,5 +89,46 @@ describe('a bullet\'s own warning time', () => {
     expect(at('setting')?.at).toBe(dayTime('2026-12-15', '14:20'))
     expect(at('on time')).toMatchObject({ at: dayTime('2026-12-15', '14:30'), body: '14:30 · tarefa' })
     expect(at('series~2026-12-15')?.at).toBe(dayTime('2026-12-15', '17:30'))
+  })
+})
+
+describe('reminderChanges', () => {
+  const reminder = (id: number, title = 'Dentista'): SetReminder => ({
+    id,
+    key: `e${id}`,
+    at: dayTime('2026-12-15', '14:30'),
+    title,
+    body: '14:30 · evento',
+    day: '2026-12-15',
+    channel: 'lembretes',
+  })
+  const sign = (r: SetReminder) => reminderSignature(r, 'icone', true)
+  const said = (...reminders: SetReminder[]) => Object.fromEntries(reminders.map((r) => [String(r.id), sign(r)]))
+
+  it('leaves alone the ones that say the same, sets the new and cancels the gone', () => {
+    const [same, fresh, gone] = [reminder(1), reminder(2), reminder(3)]
+    expect(reminderChanges([same, fresh], [1, 3], said(same, gone), sign)).toEqual({ cancel: [3], set: [fresh] })
+  })
+
+  it('sets again one that says something else now', () => {
+    const before = reminder(1)
+    const now = reminder(1, 'Dentista, sala 2')
+    expect(reminderChanges([now], [1], said(before), sign)).toEqual({ cancel: [1], set: [now] })
+  })
+
+  it('sets again as exact the ones set before the phone allowed it', () => {
+    const one = reminder(1)
+    const before = { '1': reminderSignature(one, 'icone', false) }
+    expect(reminderChanges([one], [1], before, sign)).toEqual({ cancel: [1], set: [one] })
+  })
+
+  it('sets one again when nothing says how it was set', () => {
+    const one = reminder(1)
+    expect(reminderChanges([one], [1], {}, sign)).toEqual({ cancel: [1], set: [one] })
+  })
+
+  it('sets every one again when asked to, whatever they said', () => {
+    const [one, two, gone] = [reminder(1), reminder(2), reminder(3)]
+    expect(reminderChanges([one, two], [1, 3], said(one, gone), sign, true)).toEqual({ cancel: [1, 3], set: [one, two] })
   })
 })

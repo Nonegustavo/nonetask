@@ -8,7 +8,7 @@ import { vibrationSetting } from '../../lib/vibration'
 import { dayKey, shiftDay } from '../../lib/dates'
 import { isAndroidApp } from '../../lib/platform'
 import { loadHolidays, repeatingSources } from '../journal/store'
-import { AHEAD_DAYS, reminderPlan, type Reminder } from './plan'
+import { AHEAD_DAYS, reminderChanges, reminderPlan, reminderSignature, type SetReminder } from './plan'
 
 export const CHANNEL = 'lembretes'
 /**
@@ -17,14 +17,11 @@ export const CHANNEL = 'lembretes'
  */
 export const QUIET_CHANNEL = 'lembretes-sem-vibrar'
 
-/** A reminder as set on the phone: the plan's, on the channel that vibrates or the quiet one. */
-type SetReminder = Reminder & { channel: string }
-
 /** What the phone allows, for the Ajustes card. */
 export interface ReminderStatus {
   /** Notifications at all (asked once, the first time there is a reminder to set). */
   display?: PermissionState
-  /** Ringing at the minute (Android 12+ asks for it in its settings); without it Android may delay them. */
+  /** Ringing at the minute (an older APK asks for it in Android's settings); without it Android may delay them. */
   exact?: PermissionState
   /** How many are set now. */
   set: number
@@ -54,8 +51,14 @@ const SET_KEY = 'nonetask.reminders.set'
 
 /** The status bar icon (res/drawable), named on each reminder. */
 const SMALL_ICON = 'ic_stat_nonetask'
-// The icon is part of what a reminder says, so the ones set before it was named on each are set again.
-const signature = (r: SetReminder) => `${r.at}|${r.title}|${r.body}|${r.channel}|${SMALL_ICON}`
+
+/**
+ * Whether this start of the app has set the reminders yet. Android drops every alarm when the phone
+ * restarts, and the plugin's own list doesn't notice: it sets them again at boot, which a phone that
+ * doesn't let the app start by itself (a Xiaomi without Início automático) never lets it do. So the first
+ * time in each start, all are set again.
+ */
+let setOnce = false
 
 function readSet(): Record<string, string> {
   try {
@@ -94,19 +97,13 @@ async function apply(plan: SetReminder[]): Promise<void> {
   setStatus({ display, exact })
   if (display !== 'granted') return
 
-  const before = readSet()
-  const wanted = new Map(plan.map((r) => [String(r.id), r]))
-  const pending = (await LocalNotifications.getPending()).notifications
-  const stale = pending.filter((n) => {
-    const r = wanted.get(String(n.id))
-    return !r || before[String(n.id)] !== signature(r)
-  })
-  if (stale.length > 0) await LocalNotifications.cancel({ notifications: stale.map((n) => ({ id: n.id })) })
-  const kept = new Set(pending.filter((n) => !stale.includes(n)).map((n) => String(n.id)))
-  const fresh = plan.filter((r) => !kept.has(String(r.id)))
-  if (fresh.length > 0) {
+  const sign = (r: SetReminder) => reminderSignature(r, SMALL_ICON, exact === 'granted')
+  const pending = (await LocalNotifications.getPending()).notifications.map((n) => n.id)
+  const { cancel, set } = reminderChanges(plan, pending, readSet(), sign, !setOnce)
+  if (cancel.length > 0) await LocalNotifications.cancel({ notifications: cancel.map((id) => ({ id })) })
+  if (set.length > 0) {
     await LocalNotifications.schedule({
-      notifications: fresh.map((r) => ({
+      notifications: set.map((r) => ({
         id: r.id,
         title: r.title,
         body: r.body,
@@ -124,7 +121,8 @@ async function apply(plan: SetReminder[]): Promise<void> {
       })),
     })
   }
-  localStorage.setItem(SET_KEY, JSON.stringify(Object.fromEntries(plan.map((r) => [String(r.id), signature(r)]))))
+  setOnce = true
+  localStorage.setItem(SET_KEY, JSON.stringify(Object.fromEntries(plan.map((r) => [String(r.id), sign(r)]))))
   setStatus({ set: plan.length, error: undefined })
 }
 
@@ -153,8 +151,7 @@ export async function askNotifications(): Promise<void> {
 export async function askExact(): Promise<void> {
   const { exact_alarm } = await LocalNotifications.changeExactNotificationSetting()
   setStatus({ exact: exact_alarm })
-  // Set again as exact the ones set before.
-  localStorage.removeItem(SET_KEY)
+  // The ones set before are set again as exact: how it rings is part of what each one says.
   refreshReminders()
 }
 

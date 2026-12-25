@@ -1,5 +1,5 @@
 import { CalendarRange, Library, NotebookPen, RotateCcw, Search, Settings, type LucideIcon } from 'lucide-react'
-import { Suspense, useEffect } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useReviewCount } from '../db/hooks'
@@ -10,7 +10,7 @@ import { SyncLine } from '../features/settings/SyncLine'
 import { purgeTrash } from '../features/trash/store'
 import { useSharedIn } from '../features/share/receive'
 import { scrollToTop } from '../lib/motion'
-import { scrollScreen } from '../lib/scroll'
+import { ownScroller, scrollScreen } from '../lib/scroll'
 import { AppSwitcher } from './AppSwitcher'
 import { ToneContext, type Tone } from './tone'
 import { cx } from './ui'
@@ -135,8 +135,13 @@ export function Layout() {
   const onDesk = currentPlace(pathname, [...DESK, SECTIONS[4]])
   const onPhone = currentPlace(pathname, SECTIONS)
   const waiting = useReviewCount()
-  // A new screen opens at its top: all screens share the page's scroll.
+  // A new screen opens at its top: all screens share the page's scroll. Not the list a screen was opened from, on
+  // the phone: it stayed under that screen (the collections), and going back finds it where it was left.
+  const last = useRef(pathname)
   useEffect(() => {
+    const before = last.current
+    last.current = pathname
+    if (before.startsWith(`${pathname}/`) && ownScroller()) return
     scrollScreen(0)
   }, [pathname])
 

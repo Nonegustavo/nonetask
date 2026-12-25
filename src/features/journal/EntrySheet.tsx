@@ -71,11 +71,7 @@ export function EntrySheet({ page, entry, draft, onClose }: { page: JournalPage;
   // Which question about the series is open: what to delete, or what to change.
   const [asking, setAsking] = useState<'remove' | 'edit' | undefined>(draft ? 'edit' : undefined)
   const [attaching, setAttaching] = useState(false)
-  const removeSeries = (scope: SeriesScope) =>
-    void removeFromSeries(entry.id, scope).then((rows) => {
-      onClose()
-      if (rows.length > 0) toast({ message: SERIES_DONE[scope], action: { label: 'Desfazer', onClick: () => void putBack(rows) } })
-    })
+  const removeSeries = useRemoveSeries(entry.id, onClose)
   const changed = quick !== undefined && quickText(quick) !== quickText(entry)
   const editInSeries = (scope: SeriesScope) => {
     if (!quick) return
@@ -222,7 +218,8 @@ export function EntrySheet({ page, entry, draft, onClose }: { page: JournalPage;
         </p>
       )}
 
-      {entry.type === 'task' && (
+      {/* A task or an event: done, dropped (struck through) or open again. Carried to another page, a task says so. */}
+      {(entry.type === 'task' || (entry.type === 'event' && (entry.status === 'open' || entry.status === 'done' || entry.status === 'cancelled'))) && (
         <div className="mt-4 flex flex-wrap gap-2">
           {entry.status === 'open' ? (
             <>
@@ -239,20 +236,6 @@ export function EntrySheet({ page, entry, draft, onClose }: { page: JournalPage;
             </Button>
           ) : (
             <p className="text-sm text-ink-2">{entry.status === 'migrated' ? 'Foi levada para outra página.' : 'Foi agendada para um mês à frente.'}</p>
-          )}
-        </div>
-      )}
-
-      {entry.type === 'event' && (entry.status === 'open' || entry.status === 'done') && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {entry.status === 'open' ? (
-            <Button size="sm" onClick={act(() => setStatus(entry.id, 'done'))}>
-              <Check size={16} /> Concluir
-            </Button>
-          ) : (
-            <Button size="sm" onClick={act(() => setStatus(entry.id, 'open'))}>
-              <Undo2 size={16} /> Reabrir
-            </Button>
           )}
         </div>
       )}
@@ -303,22 +286,48 @@ const TYPES: { value: EntryType; label: string }[] = [
   { value: 'note', label: 'Nota' },
 ]
 
+/** Deletes the days of a repeating bullet that the answer takes, and offers to undo it. */
+function useRemoveSeries(id: string, onDone: () => void) {
+  const toast = useToast()
+  return (scope: SeriesScope) =>
+    void removeFromSeries(id, scope).then((rows) => {
+      onDone()
+      if (rows.length > 0) toast({ message: SERIES_DONE[scope], action: { label: 'Desfazer', onClick: () => void putBack(rows) } })
+    })
+}
+
+/**
+ * A bullet that repeats, left with nothing written on the page: which of its days go. Cancelling keeps it
+ * as it was.
+ */
+export function RemoveSeriesSheet({ entry, onClose }: { entry: Entry; onClose: () => void }) {
+  const removeSeries = useRemoveSeries(entry.id, onClose)
+  return (
+    <Modal open title="Apagar a anotação" onClose={onClose}>
+      <SeriesQuestion label="Apagar a repetição" lead="Ela ficou em branco e se repete. Apagar:" danger bare onPick={removeSeries} onCancel={onClose} />
+    </Modal>
+  )
+}
+
 /** Which days of a repeating bullet a change or a deletion takes. */
 function SeriesQuestion({
   label,
   lead,
   danger,
+  bare,
   onPick,
   onCancel,
 }: {
   label: string
   lead: string
   danger?: boolean
+  /** Alone in its sheet: without the frame that sets it apart from the rest of a sheet. */
+  bare?: boolean
   onPick: (scope: SeriesScope) => void
   onCancel: () => void
 }) {
   return (
-    <div role="group" aria-label={label} className="mt-3 space-y-2 rounded-xl border border-line p-3">
+    <div role="group" aria-label={label} className={cx('space-y-2', !bare && 'mt-3 rounded-xl border border-line p-3')}>
       <p className="text-sm font-medium text-ink">{lead}</p>
       <div className="flex flex-col gap-2">
         <Button size="sm" onClick={() => onPick('one')}>

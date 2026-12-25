@@ -26,6 +26,19 @@ export async function moveCollection(id: string, index: number, database: NoneTa
   await saveOrder(database.collections, rows)
 }
 
+/**
+ * Where a collection dropped before the `index`th of the other ones listed (`listed`: the ones not put away) goes
+ * among all the other ones, the `index` that moveCollection takes: the archived ones keep their places.
+ */
+export function placeAmongAll(all: Collection[], listed: Collection[], id: string, index: number): number {
+  const rest = all.filter((row) => row.id !== id)
+  const others = listed.filter((row) => row.id !== id)
+  const before = others.at(index)
+  if (before) return rest.findIndex((row) => row.id === before.id)
+  const last = others.at(-1)
+  return last ? rest.findIndex((row) => row.id === last.id) + 1 : 0
+}
+
 /** Draws the cover of a collection (undefined takes it off). */
 export async function setCover(id: string, cover: Drawing | undefined, database: NoneTaskDB = db): Promise<void> {
   await database.collections.update(id, { cover, updatedAt: Date.now(), dirty: 1 })

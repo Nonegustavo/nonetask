@@ -24,6 +24,11 @@ import { Sign, signShape } from './Sign'
 const TYPE_NAME: Record<EntryType, string> = { task: 'tarefa', event: 'evento', note: 'nota' }
 const TYPES: EntryType[] = ['task', 'event', 'note']
 
+/** Takes the keyboard from a line that has it. */
+function letGo(line: HTMLElement | null): void {
+  if (line?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+}
+
 /** What the line starts with: the kind in its square, the words, the event's time and the signifiers. */
 export interface LineStart {
   type: EntryType
@@ -50,6 +55,8 @@ export interface LineMoves {
  * Up move it a line down or up. On the phone, while the line is being written, the same four moves sit
  * above the keyboard. Enter keeps what's written (a bullet opened on the page then opens a new line
  * under it); so does leaving the line, by a tap outside it or by putting the phone's keyboard down. Esc leaves.
+ * Each of these leaves at once; only a line that loses the keyboard some other way waits a moment to see
+ * whether it comes back.
  */
 export function LineEditor({
   start,
@@ -59,6 +66,7 @@ export function LineEditor({
   autoFocus,
   moves,
   where,
+  away,
   onSubmit,
   onSubmitMany,
   onClose,
@@ -76,14 +84,16 @@ export function LineEditor({
   moves: LineMoves
   /** Where the line is now: when it changes after a move, the line keeps the keyboard. */
   where: string
+  /** The next line is out of its place (the end of the page, at its first level). */
+  away?: boolean
   onSubmit: (quick: QuickEntry) => void
   /** Several lines at once, in order (dictated): without it, the dictation button isn't there. */
   onSubmitMany?: (quicks: QuickEntry[]) => void
-  /** Editing: the line was left (`keep`: with what it says now, or without it, for Esc; `next`: by Enter,
-   * so a new line opens under it). */
+  /** Editing: the line was left (`keep`: with what it says now, which has no words when it was left blank,
+   * or without it, for Esc; `next`: by Enter, so a new line opens under it). */
   onClose?: (quick: QuickEntry | undefined, keep: boolean, next?: boolean) => void
-  /** The next line was left, so it can go back to its place (what was written on it is a bullet by then). */
-  onLeave?: () => void
+  /** The next line was left, so it can go back to its place (`wrote`: what was on it is a bullet by then). */
+  onLeave?: (wrote: boolean) => void
   /** Editing: what is attached while editing goes on the bullet at once (an image pasted). */
   onAttachNow?: (attachment: Attachment) => void
   /** Each time it changes, the line takes the keyboard (a bullet above was left with Enter)… */
@@ -147,8 +157,9 @@ export function LineEditor({
   }, [focusTick])
 
   // The text only: the signs live in their squares. A time typed in the new line ("9h reunião") is read.
-  // A line with nothing written but something attached is a bullet too (the attachment is its text).
-  const words = parseQuick(text, picked, extra, { signs: false, time: !editing }) ?? (attach.length > 0 ? { type: picked, text: '' } : undefined)
+  // A line with nothing written but something attached is a bullet too (the attachment is its text). A
+  // bullet opened on the page and left with nothing written says so with no words: the page deletes it.
+  const words = parseQuick(text, picked, extra, { signs: false, time: !editing }) ?? (attach.length > 0 || editing ? { type: picked, text: '' } : undefined)
   const quick: QuickEntry | undefined = words && {
     ...words,
     ...(attach.length > 0 && { attach }),
@@ -176,19 +187,19 @@ export function LineEditor({
     setAttach([])
     setKindTaken(false)
   }
-  const current = useRef({ quick, onClose, onLeave, empty, write })
-  current.current = { quick, onClose, onLeave, empty, write }
-  // Esc on the next empty line: it goes back to its place when the keyboard leaves it.
+  const current = useRef({ quick, onClose, onLeave, write })
+  current.current = { quick, onClose, onLeave, write }
+  // Esc on the next empty line: it goes back to its place without writing what it says.
   const cancelled = useRef(false)
   /** The line was left: what it says is kept, as it is. */
   const left = () => {
     stay()
-    const { quick, onClose, onLeave, empty, write } = current.current
+    const { quick, onClose, onLeave, write } = current.current
     if (editing) return onClose?.(quick, true)
-    const esc = cancelled.current
+    const writes = !cancelled.current && !!quick
     cancelled.current = false
-    if (!esc && !empty) write()
-    onLeave?.()
+    if (writes) write()
+    onLeave?.(writes)
   }
   const leftNow = useRef(left)
   leftNow.current = left
@@ -239,7 +250,12 @@ export function LineEditor({
       stay()
       return onClose?.(quick, true, byEnter.current)
     }
-    write()
+    if (quick) return write()
+    // Enter on the next line with nothing on it, out of its place: there is nothing to write, so it is left.
+    if (away && empty) {
+      letGo(form.current)
+      left()
+    }
   }
 
   function cycle() {
@@ -312,7 +328,8 @@ export function LineEditor({
         onClose?.(undefined, false)
       } else {
         cancelled.current = true
-        input.current?.blur()
+        letGo(form.current)
+        left()
       }
     }
   }
@@ -339,26 +356,32 @@ export function LineEditor({
     }
   }, [focused])
 
-  // The keyboard put down (its own arrow, or the phone's back) leaves the line, and so does a tap anywhere
-  // outside it: the browser alone keeps the field as it was. The sheets the line opens, and the bar above the
-  // keyboard, are still the line's.
+  // The keyboard put down (its own arrow, or the phone's back) leaves the line: the browser alone keeps the
+  // field as it was.
   useEffect(() => {
     if (!focused) return
-    const leave = () => {
-      if (document.activeElement === input.current && !attachingNow.current) input.current?.blur()
-    }
+    return onKeyboardDown(() => {
+      if (document.activeElement !== input.current || attachingNow.current) return
+      letGo(form.current)
+      leftNow.current()
+    })
+  }, [focused])
+
+  // So does a tap anywhere outside it. The sheets the line opens, and the bar above the keyboard, are still
+  // the line's. On a computer the press takes the keyboard from the line before the click comes: the line is
+  // then waiting to see whether it is left, and the click says it is.
+  useEffect(() => {
     const tapped = (event: MouseEvent) => {
       const target = event.target as Element | null
       if (!target || form.current?.contains(target) || target.closest('[data-line-bar], [role="dialog"]')) return
-      if (form.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+      if (!form.current?.contains(document.activeElement) && leaving.current === undefined) return
+      if (choosingNow.current || dictatingNow.current || attachingNow.current) return
+      letGo(form.current)
+      leftNow.current()
     }
-    const stop = onKeyboardDown(leave)
     document.addEventListener('click', tapped, true)
-    return () => {
-      stop()
-      document.removeEventListener('click', tapped, true)
-    }
-  }, [focused])
+    return () => document.removeEventListener('click', tapped, true)
+  }, [])
 
   return (
     <form
@@ -374,7 +397,8 @@ export function LineEditor({
         setFocused(false)
         // Leaving the line keeps what it says (the next line, with something written, becomes a bullet and goes
         // back to the end of the page; left blank, or with Esc, it only goes back). Not when the line only moved
-        // (it comes back to the keyboard), nor while something of it is open (the signifiers, an attachment).
+        // (it comes back to the keyboard), nor while something of it is open (the signifiers, an attachment):
+        // the keyboard gone without Esc, a tap outside or the keyboard put down waits to see which it was.
         stay()
         leaving.current = setTimeout(() => {
           leaving.current = undefined

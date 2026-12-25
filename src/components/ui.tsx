@@ -34,6 +34,7 @@ export function Page({
   bar,
   tone,
   wide,
+  enter,
   children,
 }: {
   title: string
@@ -48,6 +49,11 @@ export function Page({
   tone?: Tone
   /** On a wide screen (the computer), room for two columns of cards: see Columns. The phone doesn't change. */
   wide?: boolean
+  /**
+   * 'side': the screen opens over the one it was called from, which stays under it (screenMotion.ts). It comes in
+   * from the right, and nothing of the screen under it shows through.
+   */
+  enter?: 'side'
   children: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -72,7 +78,7 @@ export function Page({
       className={cx(
         'flex w-full flex-col max-lg:min-h-0 max-lg:flex-1 lg:mx-auto lg:min-h-dvh lg:max-w-3xl lg:px-10 lg:pb-8',
         wide && 'lg:max-w-6xl',
-        shown ? 'animate-enter' : 'opacity-0',
+        shown ? (enter === 'side' ? 'animate-side bg-plane' : 'animate-enter') : 'opacity-0',
       )}
     >
       {/* The title and its buttons stay at the top: on the phone the content scrolls on its own below them (and

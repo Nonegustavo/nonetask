@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useGridSnap } from '../../components/gridSnap'
+import { useRemoveWithUndo } from '../../components/SwipeToDelete'
 import { SkeletonLines, cx } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import { db } from '../../db/schema'
@@ -10,7 +11,7 @@ import type { Entry, EntryType, Place } from '../../db/types'
 import { formatDay } from '../../lib/dates'
 import { monthLabel } from '../../lib/months'
 import { feedback } from '../../lib/haptics'
-import { EntrySheet } from './EntrySheet'
+import { EntrySheet, RemoveSeriesSheet } from './EntrySheet'
 import { LineEditor, type LineMoves } from './LineEditor'
 import { byOrder, collapseLines, hideDoneLines, indent, insideCounts, isStale, pageKey, pageLines, quickText, writerPlace, writerRange, type JournalPage, type Line, type QuickEntry } from './logic'
 import { entryMarks } from './marks'
@@ -25,7 +26,7 @@ import { Sign, signShape } from './Sign'
 import { fullIndex, useReorder, type Dragging } from './reorder'
 import { useFoldMotion } from './foldMotion'
 import { useSwapMotion } from './swapMotion'
-import { addEntry, addEntryAt, editEntry, indentEntry, nudgeEntry, outdentEntry, reorderEntry, setCollapsed } from './store'
+import { addEntry, addEntryAt, editEntry, editSeries, indentEntry, nudgeEntry, outdentEntry, reorderEntry, setCollapsed } from './store'
 
 /** The next empty line of a page, where new bullets are written. */
 export interface Adder {
@@ -70,6 +71,9 @@ export function Bullets({
   const [editing, setEditing] = useState<string>()
   const [marking, setMarking] = useState<string>()
   const [acting, setActing] = useState<string>()
+  // A bullet that repeats, left with nothing written: which of its days go is asked.
+  const [removing, setRemoving] = useState<string>()
+  const removeWithUndo = useRemoveWithUndo()
   const key = pageKey(page)
   const [writerState, setWriter] = useState<Writer>({ page: key, depth: 0 })
   // Bumped when a bullet opened on the page is left with Enter: the empty line, now under it, takes the
@@ -136,9 +140,12 @@ export function Bullets({
   const selected = sheet && entries.find((e) => e.id === sheet.id)
   const toMark = entries.find((e) => e.id === marking)
   const toAct = entries.find((e) => e.id === acting)
+  const toRemove = entries.find((e) => e.id === removing)
 
   const place = writerPlace(lines, at, writer.depth)
   const range = writerRange(lines, at)
+  // The empty line is out of its place: among the lines, or hanging under one.
+  const away = at < lines.length || place.depth > 0
   const writerAfter = (spot: number): string | null | undefined => (spot >= lines.length ? undefined : spot === 0 ? null : lines[spot - 1].entry.id)
   const writerMoves: LineMoves = {
     indent: place.depth < range.most ? () => setWriter({ ...writer, depth: place.depth + 1 }) : undefined,
@@ -179,12 +186,17 @@ export function Bullets({
         autoFocus={adder.autoFocus}
         moves={writerMoves}
         where={`${at}:${place.depth}`}
+        away={away}
         onSubmit={write}
         onSubmitMany={(quicks) => void writeMany(quicks)}
         focusTick={writerFocus.tick}
         focusType={writerFocus.type}
-        // Left: back to the end of the page, at its first level.
-        onLeave={() => setWriter((now) => (now.after === undefined && now.depth === 0 ? now : { page: key, depth: 0 }))}
+        // Left: back to the end of the page, at its first level. With nothing written where it was, the lines
+        // under it glide up to close the gap (a bullet written there takes the place instead).
+        onLeave={(wrote) => {
+          if (!wrote && at < lines.length) swap()
+          setWriter((now) => (now.after === undefined && now.depth === 0 ? now : { page: key, depth: 0 }))
+        }}
       />
     </li>
   )
@@ -202,10 +214,19 @@ export function Bullets({
   }
   const finishEdit = (entry: Entry, quick: QuickEntry | undefined, keep: boolean, next?: boolean, depth = 0) => {
     setEditing((now) => (now === entry.id ? undefined : now))
+    const blank = keep && !!quick && !quick.text
+    const repeating = !!entry.seriesId || !!entry.repeat
+    // Left with nothing written: the bullet is deleted, with the undo (one that repeats asks which of its
+    // days go). One that is only its attachments stays, without words.
+    if (blank && !entry.attach?.length) {
+      if (repeating) return setRemoving(entry.id)
+      return removeWithUndo(db.entries, entry.id, 'Anotação apagada')
+    }
     const changed = keep && quick && quickText(quick) !== quickText(entry)
-    // A bullet that repeats asks which of its days change, in its detailed editing.
-    if (changed && (entry.seriesId || entry.repeat)) return setSheet({ id: entry.id, draft: quick })
-    if (changed) void editEntry(entry.id, quick)
+    // A bullet that repeats asks which of its days change, in its detailed editing (which has nothing to ask
+    // about a bullet left without words: only this day's loses them).
+    if (changed && repeating && !blank) return setSheet({ id: entry.id, draft: quick })
+    if (changed) void (repeating ? editSeries(entry.id, quick, 'one') : editEntry(entry.id, quick))
     // Left with Enter: a new bullet starts right under it, as deep as it is (or under it, when it has
     // bullets of its own shown).
     if (next && keep && adder) {
@@ -278,6 +299,7 @@ export function Bullets({
       {selected && <EntrySheet page={page} entry={selected} draft={sheet.draft} onClose={() => setSheet(undefined)} />}
       {toMark && <MarkPicker entry={toMark} onClose={() => setMarking(undefined)} />}
       {toAct && <SignActions entry={toAct} onClose={() => setActing(undefined)} />}
+      {toRemove && <RemoveSeriesSheet entry={toRemove} onClose={() => setRemoving(undefined)} />}
     </>
   )
 }

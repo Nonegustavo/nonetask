@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../db/types'
 import type { Line } from './logic'
-import { dropIndex, fullIndex, siblingSpans } from './reorder'
+import { dropIndex, fullIndex, siblingSpans, stepAside } from './reorder'
 
 const line = (id: string, depth: number, parentId?: string): Line => ({ entry: { id, parentId } as Entry, depth })
 
@@ -39,5 +39,18 @@ describe('reorder', () => {
     expect(fullIndex(all, shown, 'a', 2)).toBe(4)
     // Nothing hidden: the place stays.
     expect(fullIndex(all, all, 'a', 3)).toBe(3)
+  })
+
+  it('makes the lines between where a line was and where it would go step aside', () => {
+    // Five lines, the one at 2 lifted. `to` is its place among the other four.
+    const steps = (to: number) => [0, 1, 3, 4].map((at) => stepAside(at, 2, to))
+    // Where it was: nobody moves.
+    expect(steps(2)).toEqual([0, 0, 0, 0])
+    // To the top: the two above it go down one place.
+    expect(steps(0)).toEqual([1, 1, 0, 0])
+    expect(steps(1)).toEqual([0, 1, 0, 0])
+    // To the bottom: the two below it go up one place.
+    expect(steps(3)).toEqual([0, 0, -1, 0])
+    expect(steps(4)).toEqual([0, 0, -1, -1])
   })
 })
