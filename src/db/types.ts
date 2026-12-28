@@ -177,6 +177,11 @@ export interface Entry extends Synced {
   /** On a copy of a repeating bullet: the id of the series' first bullet. */
   seriesId?: string
   /**
+   * On a deleted copy: a change of the repetition's rule took it, not the user. Its day gets a copy again
+   * when the rule names it again.
+   */
+  dropped?: true
+  /**
    * Left out of the future log and of the dots of the week and the month (its page still has it). Set
    * on a whole series at once: its first bullet and every copy.
    */

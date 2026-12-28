@@ -6,7 +6,7 @@ import type { DayKey, Entry, EntryStatus, Reflection, Repeat } from '../../db/ty
 import { newId } from '../../lib/ids'
 import { markChange } from './marks'
 import { byOrder, indent, isOn, migratingChildren, migration, nextOrder, outdent, placeOf, type JournalPage, type Move, type QuickEntry } from './logic'
-import { fallsOn, instanceId, lookOf, repeatCopy, repeats } from './repeat'
+import { daysAhead, fallsOn, instanceId, lookOf, repeatCopy, repeats, writtenIds } from './repeat'
 import { holidaySettings, setHolidaySettings } from '../../lib/holidays'
 import { SETTINGS_ID } from '../../db/schema'
 import { shiftDay } from '../../lib/dates'
@@ -216,9 +216,20 @@ export async function loadHolidays(database: NoneTaskDB = db): Promise<void> {
   setHolidaySettings(holidaySettings(settings?.holidays))
 }
 
+/** The bullets of the days after `after` (today, or a later day), up to `last`, the repeating ones not written yet included. Writes nothing. */
+export async function readDaysAhead(after: DayKey, last: DayKey, database: NoneTaskDB = db): Promise<Entry[]> {
+  await loadHolidays(database)
+  const [rows, sources] = await Promise.all([
+    // Deleted rows too: a deleted repeating copy must not come back.
+    database.entries.where('date').between(after, last, false, true).toArray(),
+    repeatingSources(database),
+  ])
+  return daysAhead(rows, sources, after, last)
+}
+
 /**
  * Writes the copies of the repeating bullets that fall on `day` and aren't there yet, at the end of the
- * day's page. A copy that was deleted stays deleted. Returns how many were written.
+ * day's page. A copy that was deleted stays deleted, unless a change of the rule took it. Returns how many were written.
  */
 export async function ensureRepeats(day: DayKey, database: NoneTaskDB = db): Promise<number> {
   await loadHolidays(database)
@@ -226,12 +237,18 @@ export async function ensureRepeats(day: DayKey, database: NoneTaskDB = db): Pro
     const sources = (await repeatingSources(database)).filter((source) => fallsOn(source, day))
     if (sources.length === 0) return 0
     const existing = await database.entries.bulkGet(sources.map((source) => instanceId(source.id, day)))
-    const missing = sources.filter((_, i) => !existing[i])
+    const written = writtenIds(existing.filter((row) => row !== undefined))
+    const missing = sources.filter((source) => !written.has(instanceId(source.id, day)))
     if (missing.length === 0) return 0
     let order = nextOrder((await alivePage({ log: 'daily', date: day }, database)).filter((e) => !e.parentId))
     // A fresh copy carries the oldest possible time: when another device already wrote (and maybe
-    // ticked) the same copy, its version wins on both sides of the sync instead of this blank one.
-    await database.entries.bulkPut(missing.map((source) => ({ ...repeatCopy(source, day, order++), updatedAt: 1, deleted: 0 as const, dirty: 1 as const })))
+    // ticked) the same copy, its version wins on both sides of the sync instead of this blank one. One
+    // that comes back after a change of the rule has to win over its own deletion instead.
+    const time = (source: Entry) => {
+      const dropped = existing.find((row) => row?.id === instanceId(source.id, day))
+      return dropped ? Math.max(Date.now(), dropped.updatedAt + 1) : 1
+    }
+    await database.entries.bulkPut(missing.map((source) => ({ ...repeatCopy(source, day, order++), updatedAt: time(source), deleted: 0 as const, dirty: 1 as const })))
     return missing.length
   })
   if (written > 0) notifyLocalChange()
@@ -241,15 +258,17 @@ export async function ensureRepeats(day: DayKey, database: NoneTaskDB = db): Pro
 /**
  * Makes a bullet repeat, changes how, or stops it (`repeat` undefined). On a copy, it is the series'
  * first bullet that changes. The copies already written for the days after `today` that are still open
- * go away, so the next ones follow the new rule.
+ * and that the new rule doesn't name go away, marked `dropped`: their days come back if the rule names them again.
  */
 export async function setRepeat(id: string, repeat: Omit<Repeat, 'from'> | undefined, today: DayKey, database: NoneTaskDB = db): Promise<void> {
+  await loadHolidays(database)
   await database.transaction('rw', database.entries, async () => {
     const entry = await database.entries.get(id)
     if (!entry) return
     const sourceId = entry.seriesId ?? entry.id
     const source = entry.seriesId ? await database.entries.get(entry.seriesId) : entry
     const now = Date.now()
+    let next = source
     if (source) {
       const from = source.repeat?.from ?? (source.date && source.date > today ? source.date : today)
       // The series' end and a first bullet deleted alone stay as they were when only the rule changes.
@@ -258,10 +277,11 @@ export async function setRepeat(id: string, repeat: Omit<Repeat, 'from'> | undef
         ...(source.repeat?.keepsGoing && { keepsGoing: true as const }),
         ...(source.repeat?.look && { look: source.repeat.look }),
       }
-      await database.entries.put({ ...source, repeat: repeat && { ...clean(repeat), from, ...kept }, updatedAt: now, dirty: 1 })
+      next = { ...source, repeat: repeat && { ...clean(repeat), from, ...kept }, updatedAt: now, dirty: 1 }
+      await database.entries.put(next)
     }
-    const later = await database.entries.where('date').above(today).filter((e) => e.seriesId === sourceId && e.status === 'open' && !e.deleted).toArray()
-    await database.entries.bulkPut(later.map((e) => ({ ...e, deleted: 1 as const, updatedAt: now, dirty: 1 as const })))
+    const later = await database.entries.where('date').above(today).filter((e) => e.seriesId === sourceId && e.status === 'open' && !e.deleted && !(next && fallsOn(next, e.date!))).toArray()
+    await database.entries.bulkPut(later.map((e) => ({ ...e, deleted: 1 as const, dropped: true as const, updatedAt: now, dirty: 1 as const })))
   })
   notifyLocalChange()
 }

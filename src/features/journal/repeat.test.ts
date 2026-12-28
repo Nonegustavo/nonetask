@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../db/types'
-import { fallsOn, instanceId, occurrences, repeatCopy, repeatLabel } from './repeat'
+import { daysAhead, fallsOn, instanceId, occurrences, repeatCopy, repeatLabel } from './repeat'
 
 const source = (fields: Partial<Entry> = {}): Entry => ({
   id: 's1',
@@ -79,6 +79,27 @@ describe('copies', () => {
     const days = ['2026-12-14', '2026-12-15', '2026-12-16']
     expect(occurrences([source()], days, written).map((o) => o.day)).toEqual(['2026-12-16'])
     expect(occurrences([source({ deleted: 1 })], days, new Set())).toEqual([])
+  })
+})
+
+describe('daysAhead', () => {
+  it('has the repeating bullets on every day ahead, once, without the deleted ones', () => {
+    const copy = (day: string, fields: Partial<Entry> = {}): Entry => ({ ...source({ id: instanceId('s1', day), date: day, seriesId: 's1' }), repeat: undefined, ...fields })
+    const rows = [copy('2026-12-16', { status: 'done' }), copy('2026-12-17', { deleted: 1 })]
+    const ahead = daysAhead(rows, [source()], '2026-12-15', '2026-12-19')
+    expect(ahead.map((e) => [e.date, e.status])).toEqual([
+      ['2026-12-16', 'done'],
+      ['2026-12-18', 'open'],
+      ['2026-12-19', 'open'],
+    ])
+  })
+
+  it('reaches the last month and keeps the choice of staying off the calendar', () => {
+    const monthly = source({ offCalendar: true, repeat: { every: 'month', from: '2026-12-14' } })
+    const ahead = daysAhead([], [monthly], '2026-12-15', '2027-12-31')
+    expect(ahead).toHaveLength(12)
+    expect(ahead.at(-1)?.date).toBe('2027-12-14')
+    expect(ahead.every((e) => e.offCalendar)).toBe(true)
   })
 })
 

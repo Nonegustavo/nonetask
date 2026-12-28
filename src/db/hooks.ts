@@ -1,5 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { isOn, pageKey, reviewQueue, type JournalPage, type ReviewItem } from '../features/journal/logic'
+import { readDaysAhead } from '../features/journal/store'
+import { shiftDay } from '../lib/dates'
 import { useToday } from '../lib/useToday'
 import { pageRows } from './pages'
 import { DEFAULT_SETTINGS, SETTINGS_ID, db } from './schema'
@@ -29,16 +31,8 @@ export function usePage(page: JournalPage): Entry[] | undefined {
   )
 }
 
-/** The bullets of several pages of one log, by month (the future log, a month's calendar). */
-export function useMonths(log: 'daily' | 'future', from: string, to: string): Entry[] | undefined {
-  return useLiveQuery(
-    async () => {
-      const rows = log === 'daily' ? await db.entries.where('date').between(`${from}-01`, `${to}-31`, true, true).toArray() : await db.entries.where('month').between(from, to, true, true).toArray()
-      return rows.filter((e) => e.log === log && !e.deleted)
-    },
-    [log, from, to],
-  )
-}
+/** The bullets of the days after `today`, up to `last`, with the repeating ones still to be written; undefined while loading. */
+export const useDaysAhead = (today: string, last: string): Entry[] | undefined => useLiveQuery(() => readDaysAhead(today, last), [today, last])
 
 /**
  * The lists of several months (what was written for each month, the older future log's included),
@@ -67,11 +61,17 @@ export function useReflection(id: string): Reflection | undefined {
   return useLiveQuery(() => db.reflections.get(id), [id])
 }
 
-/** How many bullets each day's page has, from `from` to `to` (day keys); undefined while loading. */
+/**
+ * How many bullets each day's page has, from `from` to `to` (day keys), the repeating ones still to be
+ * written on the days ahead included; undefined while loading.
+ */
 export function useDayCounts(from: string, to: string): Map<string, number> | undefined {
+  const today = useToday()
   return useLiveQuery(
     async () => {
-      const rows = await db.entries.where('date').between(from, to, true, true).toArray()
+      const past = to < today ? to : today
+      const rows = from > past ? [] : await db.entries.where('date').between(from, past, true, true).toArray()
+      if (to > today) rows.push(...(await readDaysAhead(from > today ? shiftDay(from, -1) : today, to)))
       const counts = new Map<string, number>()
       for (const entry of rows) {
         if (entry.deleted || entry.offCalendar || !entry.date || !isOn(entry, { log: 'daily', date: entry.date })) continue
@@ -79,6 +79,6 @@ export function useDayCounts(from: string, to: string): Map<string, number> | un
       }
       return counts
     },
-    [from, to],
+    [from, to, today],
   )
 }

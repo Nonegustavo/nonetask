@@ -1,5 +1,5 @@
 import type { DayKey, Entry, Repeat, SeriesLook } from '../../db/types'
-import { shiftDay } from '../../lib/dates'
+import { dayRange, shiftDay } from '../../lib/dates'
 import { isWorkday, type HolidaySettings } from '../../lib/holidays'
 import { dayOfMonth, monthOf } from '../../lib/months'
 
@@ -111,8 +111,14 @@ export interface Occurrence {
 }
 
 /**
+ * The ids of the copies there are, for `occurrences`: a deleted one counts (it stays deleted), but not one
+ * that a change of the rule took.
+ */
+export const writtenIds = (rows: Entry[]): Set<string> => new Set(rows.filter((row) => !(row.deleted && row.dropped)).map((row) => row.id))
+
+/**
  * The days from `from` to `to` where a repeating bullet falls and no copy was written yet (a copy that
- * was deleted counts as written: it stays deleted). `written` holds the ids of the rows there are.
+ * was deleted counts as written: it stays deleted). `written` holds the ids of `writtenIds`.
  */
 export function occurrences(sources: Entry[], days: DayKey[], written: ReadonlySet<string>, settings?: HolidaySettings): Occurrence[] {
   const result: Occurrence[] = []
@@ -121,6 +127,22 @@ export function occurrences(sources: Entry[], days: DayKey[], written: ReadonlyS
     for (const day of days) if (fallsOn(source, day, settings) && !written.has(instanceId(source.id, day))) result.push({ source, day })
   }
   return result
+}
+
+/** After every bullet written on a page: where a copy goes when its day is opened. */
+const AFTER_WRITTEN = 1_000_000
+
+/**
+ * The bullets of the days after `after` (today, or a later day), up to `last`: the ones written, and the copies the repeating ones
+ * will have there, which are only written when their day is opened. `rows` holds the deleted rows of those
+ * days too, so a copy that was deleted doesn't come back.
+ */
+export function daysAhead(rows: Entry[], sources: Entry[], after: DayKey, last: DayKey, settings?: HolidaySettings): Entry[] {
+  const written = writtenIds(rows)
+  const coming = occurrences(sources, dayRange(shiftDay(after, 1), last), written, settings).map(
+    ({ source, day }, i): Entry => ({ ...repeatCopy(source, day, AFTER_WRITTEN + i), updatedAt: 0, deleted: 0, dirty: 0 }),
+  )
+  return [...rows.filter((row) => row.log === 'daily' && !row.deleted && !!row.date && row.date > after && row.date <= last), ...coming]
 }
 
 const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']

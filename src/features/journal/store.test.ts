@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { NoneTaskDB } from '../../db/schema'
-import { addEntry, addEntryAt, editSeries, ensureRepeats, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, removeFromSeries, reorderEntry, saveReflection, setEntryOptions, setRepeat, toggleDone } from './store'
+import { addEntry, addEntryAt, editSeries, ensureRepeats, indentEntry, migrate, nudgeEntry, outdentEntry, putBack, readDaysAhead, removeFromSeries, reorderEntry, saveReflection, setEntryOptions, setRepeat, toggleDone } from './store'
 
 let n = 0
 const newDb = () => new NoneTaskDB(`store-${++n}`)
@@ -101,6 +101,44 @@ describe('journal store', () => {
 
     await db.entries.update(`${a.id}~2026-12-14`, { deleted: 1 })
     expect(await ensureRepeats('2026-12-14', db)).toBe(0)
+  })
+
+  it('keeps the days the new rule still names, and brings back the ones an earlier change took', async () => {
+    const db = newDb()
+    const a = await addEntry(today, { type: 'task', text: 'Regar' }, undefined, db)
+    const id = (day: string) => `${a.id}~${day}`
+    const ahead = async () => (await readDaysAhead('2026-12-13', '2026-12-22', db)).map((e) => e.date).sort()
+    await setRepeat(a.id, { every: 'week', days: [1] }, '2026-12-13', db)
+    for (const day of ['2026-12-14', '2026-12-21']) await ensureRepeats(day, db)
+    await editSeries(id('2026-12-14'), { type: 'task', text: 'Regar só hoje' }, 'one', db)
+    await removeFromSeries(id('2026-12-21'), 'one', db)
+
+    // Monday goes on being named: its copy stays as it was changed, and the one deleted stays deleted.
+    await setRepeat(a.id, { every: 'week', days: [1, 2] }, '2026-12-13', db)
+    expect(await db.entries.get(id('2026-12-14'))).toMatchObject({ deleted: 0, text: 'Regar só hoje' })
+    expect(await ahead()).toEqual(['2026-12-14', '2026-12-15', '2026-12-22'])
+
+    // Out of the rule, and in it again.
+    await setRepeat(a.id, { every: 'week', days: [2] }, '2026-12-13', db)
+    expect(await ahead()).toEqual(['2026-12-15', '2026-12-22'])
+    const dropped = await db.entries.get(id('2026-12-14'))
+    await setRepeat(a.id, { every: 'week', days: [1, 2] }, '2026-12-13', db)
+    expect(await ahead()).toEqual(['2026-12-14', '2026-12-15', '2026-12-22'])
+    expect(await ensureRepeats('2026-12-14', db)).toBe(1)
+    const back = await db.entries.get(id('2026-12-14'))
+    expect(back).toMatchObject({ deleted: 0, status: 'open', dirty: 1 })
+    // Newer than the deletion, or the sync would bring the deletion back.
+    expect(back!.updatedAt).toBeGreaterThan(dropped!.updatedAt)
+    expect(await ensureRepeats('2026-12-21', db)).toBe(0)
+  })
+
+  it('reads the repeating bullets of the days ahead without writing them', async () => {
+    const db = newDb()
+    const a = await addEntry(today, { type: 'task', text: 'Regar' }, undefined, db)
+    await setRepeat(a.id, { every: 'week', days: [1] }, '2026-12-13', db)
+    await ensureRepeats('2026-12-14', db)
+    expect((await readDaysAhead('2026-12-13', '2026-12-31', db)).map((e) => e.date)).toEqual(['2026-12-14', '2026-12-21', '2026-12-28'])
+    expect(await db.entries.count()).toBe(2)
   })
 
   it('changing or stopping a series from a copy drops the open copies ahead', async () => {

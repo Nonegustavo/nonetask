@@ -1,7 +1,7 @@
 import type { DayKey, Entry } from '../../db/types'
 import { dayRange, shiftDay } from '../../lib/dates'
 import { bulletSign, pageLines } from '../journal/logic'
-import { instanceId, occurrences, repeatCopy } from '../journal/repeat'
+import { instanceId, occurrences, repeatCopy, writtenIds } from '../journal/repeat'
 import { plainText } from '../journal/inline'
 
 /** How far ahead the widget knows the pages, so it stays right for days without the app. */
@@ -34,7 +34,7 @@ export interface WidgetData {
 export function widgetData(entries: Entry[], sources: Entry[], today: DayKey): WidgetData {
   const days = dayRange(today, shiftDay(today, AHEAD_DAYS))
   const alive = entries.filter((entry) => !entry.deleted && entry.log === 'daily' && entry.date && entry.date >= days[0] && entry.date <= days[days.length - 1])
-  const written = new Set(entries.map((entry) => entry.id))
+  const written = writtenIds(entries)
   const byDay = new Map<DayKey, Entry[]>(days.map((day) => [day, []]))
   for (const entry of alive) byDay.get(entry.date!)?.push(entry)
   for (const { source, day } of occurrences(sources, days, written)) {

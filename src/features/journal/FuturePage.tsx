@@ -1,10 +1,10 @@
 import { useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Page, SkeletonLines } from '../../components/ui'
-import { useMonthLists, useMonths } from '../../db/hooks'
+import { useDaysAhead, useMonthLists } from '../../db/hooks'
 import type { Entry, MonthKey } from '../../db/types'
 import { formatDay } from '../../lib/dates'
-import { monthLabel, monthOf } from '../../lib/months'
+import { dayOfMonth, monthLabel, monthOf } from '../../lib/months'
 import { useToday } from '../../lib/useToday'
 import { Bullets } from './Bullets'
 import { SummaryItem, summaryLines } from './DaySummary'
@@ -12,14 +12,14 @@ import { futureLogMonths, showsInFuture } from './logic'
 
 /**
  * This month and the months ahead, read straight from those months: each month's own list first, then
- * the bullets already written on its days after today, in date order. Nothing is kept apart here: what's added under a month
+ * the bullets of its days after today, in date order, the repeating ones on every day they fall on. Nothing is kept apart here: what's added under a month
  * goes on that month's list. A link to a month (?mes=AAAA-MM, from the search) opens the log at it.
  */
 export default function FuturePage() {
   const today = useToday()
   const months = futureLogMonths(monthOf(today))
   const lists = useMonthLists(months[0], months.at(-1)!)
-  const days = useMonths('daily', months[0], months.at(-1)!)
+  const days = useDaysAhead(today, dayOfMonth(months.at(-1)!, 31))
   const [params] = useSearchParams()
   const asked = params.get('mes')
   const ready = lists !== undefined && days !== undefined
