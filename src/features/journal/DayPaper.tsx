@@ -31,8 +31,8 @@ export function DayPaper({
   /** It is beside the search, where a page opens by itself as one types. */
   lineStays?: boolean
   /**
-   * On the computer the sheet has two columns (the day's own screen, which gives it the window's width): what the
-   * other apps bring in the first, always there, and the day's own bullets in the second. A day the other apps
+   * On the computer the sheet has two columns (the day's own screen, which gives it the window's width): the day's
+   * own bullets in the first, and what the other apps bring in the second, always there. A day the other apps
    * bring nothing to keeps one column, and so does the phone.
    */
   columns?: boolean
@@ -87,11 +87,12 @@ export function DayPaper({
       </header>
       {settled ? (
         // The same two boxes with one column or two, so a line being written stays when the sheet changes shape.
+        // The other apps' lines come first, on top of the bullets with one column; with two, they go to the right.
         <div className={cx(beside && 'lg:g-cols')}>
-          <div className={cx('min-w-0', beside && 'lg:pr-[calc(var(--g)*2)]')}>
+          <div className={cx('min-w-0', beside && 'lg:order-last')}>
             <LinkedLines day={day} today={today} fixed={beside} />
           </div>
-          <div className="min-w-0">
+          <div className={cx('min-w-0', beside && 'lg:pr-[calc(var(--g)*2)]')}>
             <Bullets page={page} entries={entries} empty="" adder={{ autoFocus }} hideDone={hideDone} line={line} lineStays={lineStays} />
             {/* Hiding what's done hides the day's reflection too: the page keeps only what's still to do. (Not one
                 the search opened the page at.) */}
