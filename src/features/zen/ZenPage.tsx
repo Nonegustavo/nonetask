@@ -11,6 +11,7 @@ import { useToday } from '../../lib/useToday'
 import { Bullets } from '../journal/Bullets'
 import type { JournalPage } from '../journal/logic'
 import { LinkedLines } from '../linked/LinkedLines'
+import { useWithSearch } from '../search/way'
 import { isDoubleTap, type Tap } from './zen'
 
 /** How long the way out is shown when the screen opens, before it fades. */
@@ -34,13 +35,15 @@ export default function ZenPage() {
   const { zenLinked: withLinked } = useSettings()
 
   const navigate = useNavigate()
-  const { key } = useLocation()
+  const withSearch = useWithSearch()
+  const fromPage = !!(useLocation().state as { fromPage?: true } | null)?.fromPage
   const leave = useRef(() => {})
-  // Back where it came from (the day's page, on the day it showed); opened straight here, to that day.
+  // Back to the day's page it was opened from. Reached any other way (its address, or leaving the search opened over
+  // it, which would be what is behind it), it goes to that day.
   leave.current = () => {
     // (In the Android app there is no history to go back in: src/lib/back.ts.)
-    if (key !== 'default' && !isAndroidApp()) navigate(-1)
-    else navigate(day === today ? '/' : `/?dia=${day}`, { replace: true })
+    if (fromPage && !isAndroidApp()) navigate(-1)
+    else navigate(withSearch(day === today ? '/' : `/?dia=${day}`), { replace: true })
   }
 
   useEffect(() => {

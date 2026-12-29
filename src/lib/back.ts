@@ -18,8 +18,9 @@ export type BackStep = 'close' | 'parent' | 'home' | 'leave'
 
 export function backStep(screen: { open: boolean; parent: boolean; pathname: string }): BackStep {
   if (screen.open) return 'close'
-  if (screen.pathname === '/') return 'leave'
-  return screen.parent ? 'parent' : 'home'
+  // The first screen has a way back too, while it is a day the search opened.
+  if (screen.parent) return 'parent'
+  return screen.pathname === '/' ? 'leave' : 'home'
 }
 
 /** Set while a press of Back is taking the app to another screen (see `cameBack`). */

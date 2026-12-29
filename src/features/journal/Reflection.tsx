@@ -1,7 +1,8 @@
 import { Shuffle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Card } from '../../components/ui'
+import { Card, cx } from '../../components/ui'
 import { useReflection, useSettings } from '../../db/hooks'
+import { foundClass, useFound } from './found'
 import { questionFor, questionsOf } from './questions'
 import { reflectionId, saveReflection } from './store'
 
@@ -14,11 +15,17 @@ export function ReflectionCard({
   page,
   title,
   onPaper,
+  found,
+  foundStays,
 }: {
   page: { date: string } | { month: string }
   title: string
   /** Written on the journal's page itself, line by line on the grid, instead of in a card of its own. */
   onPaper?: boolean
+  /** The page was opened at it (from the search): in sight, and tinted for a moment. */
+  found?: boolean
+  /** It goes on marked, as the one chosen in the search beside the page. */
+  foundStays?: boolean
 }) {
   const id = reflectionId(page)
   const stored = useReflection(id)
@@ -26,6 +33,8 @@ export function ReflectionCard({
   const questions = questionsOf(settings)
   const [shift, setShift] = useState(0)
   const [text, setText] = useState<string>()
+  const block = useRef<HTMLElement>(null)
+  const tinted = useFound(found ? id : undefined, stored !== undefined, () => block.current)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const pending = useRef<string>(undefined)
 
@@ -84,7 +93,7 @@ export function ReflectionCard({
     // As many lines as the text takes, and one more to go on writing; each one a row of the grid.
     const lines = Math.max(2, value.split('\n').length + 1)
     return (
-      <section>
+      <section ref={block} className={cx(found && foundClass(tinted, foundStays))}>
         <h2 className="g-line font-display text-sm font-semibold tracking-[0.08em] text-ink-2 uppercase">{title}</h2>
         {prompt}
         <textarea

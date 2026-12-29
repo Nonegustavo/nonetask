@@ -11,6 +11,7 @@ import type { Collection } from '../../db/types'
 import { reducedMotion } from '../../lib/motion'
 import { useWide } from '../../lib/useWide'
 import { DrawingSheet } from '../drawing/DrawingSheet'
+import { SearchButton } from '../search/SearchButton'
 import { stepAside, useHoldDrag } from '../journal/reorder'
 import { useSwapMotion } from '../journal/swapMotion'
 import CollectionPage from './CollectionPage'
@@ -39,9 +40,12 @@ export default function CollectionsPage() {
 
   const actions = (
     <>
-      <Link to="/lixeira" aria-label="Lixeira" title="Lixeira" className="flex size-10 items-center justify-center rounded-xl text-ink-2 hover:bg-surface-2 hover:text-ink">
-        <Trash2 size={19} />
-      </Link>
+      <div className="flex">
+        <SearchButton />
+        <Link to="/lixeira" aria-label="Lixeira" title="Lixeira" className="flex size-10 items-center justify-center rounded-xl text-ink-2 hover:bg-surface-2 hover:text-ink">
+          <Trash2 size={19} />
+        </Link>
+      </div>
       {(collections?.length ?? 0) > 0 && (
         <Button size="sm" variant={organizing ? 'primary' : 'secondary'} onClick={() => setOrganizing(!organizing)} aria-pressed={organizing}>
           {organizing ? <Check size={16} /> : <ArrowUpDown size={16} />}
@@ -63,7 +67,7 @@ export default function CollectionsPage() {
             id && '-translate-x-[18%] opacity-50',
           )}
         >
-          <Page title="Coleções" subtitle="Páginas por assunto" actions={actions}>
+          <Page title="Coleções" actions={actions}>
             <article className="paper flex-1" aria-label="Índice das coleções">
               {list}
             </article>

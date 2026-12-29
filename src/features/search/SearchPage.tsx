@@ -1,99 +1,77 @@
-import { useLiveQuery } from 'dexie-react-hooks'
-import { useDeferredValue, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
-import { Card, Page, Segmented, TextInput, cx } from '../../components/ui'
-import { db } from '../../db/schema'
-import { useToday } from '../../lib/useToday'
-import { plainText } from '../journal/inline'
-import { tagCounts } from '../journal/tags'
-import { EntryHit, hitPlace } from './HitParts'
-import { hitLink, search, type SearchFilter, type SearchHit } from './search'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Page } from '../../components/ui'
+import { screenScroller, scrollScreen } from '../../lib/scroll'
+import { useWide } from '../../lib/useWide'
+import { hasFilters } from './filters'
+import { SearchDesk } from './SearchDesk'
+import { FilterChips, SearchField } from './SearchField'
+import { SearchList, useEscape, useWays } from './SearchList'
+import { leaveSearchAt, originName, searchOrigin } from './session'
+import { useSearch, type Search } from './useSearch'
 
-const FILTERS: { value: SearchFilter; label: string }[] = [
-  { value: 'all', label: 'Tudo' },
-  { value: 'open', label: 'Abertas' },
-]
-
-/** Every page at once: the bullets and reflections that have the words typed. */
+/**
+ * Every page at once: the pages by their names and dates, and the bullets, the reflections and what is attached by
+ * their words and by the filters. On the phone it is a screen of its own, and a result opens its page, which has the
+ * way back to the search as it was; on the computer the page of the result chosen is beside the list.
+ */
 export default function SearchPage() {
-  const [params, setParams] = useSearchParams()
-  const [query, setQuery] = useState(params.get('q') ?? '')
-  const [filter, setFilter] = useState<SearchFilter>('all')
-  const typed = useDeferredValue(query)
-  const today = useToday()
-  const data = useLiveQuery(
-    async () => ({
-      entries: await db.entries.toArray(),
-      reflections: await db.reflections.toArray(),
-      titles: new Map((await db.collections.toArray()).map((c) => [c.id, c.title])),
-    }),
-    [],
-  )
-  const hits = data && typed.trim() ? search(data.entries, data.reflections, typed, filter) : []
-  // The tags in use, to tap one instead of typing it.
-  const tags = data && !typed.trim() ? tagCounts(data.entries.filter((e) => !e.deleted).map((e) => plainText(e.text))) : []
-
-  const change = (text: string) => {
-    setQuery(text)
-    // The words stay in the address, so going back to the search finds them again.
-    setParams(text ? { q: text } : {}, { replace: true })
-  }
-
-  return (
-    <Page title="Busca" back={{ to: '/', label: 'Hoje' }}>
-      <div className="space-y-3">
-        <TextInput
-          type="search"
-          autoFocus
-          enterKeyHint="search"
-          placeholder="Procurar em todas as páginas"
-          aria-label="Procurar"
-          value={query}
-          onChange={(event) => change(event.target.value)}
-        />
-        <Segmented label="Mostrar" value={filter} options={FILTERS} onChange={setFilter} />
-        {tags.length > 0 && (
-          <Card>
-            <h2 className="mb-2 text-sm font-medium text-ink-2">Tags</h2>
-            <div className="flex flex-wrap gap-1.5">
-              {tags.map(({ tag, count }) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => change(`#${tag}`)}
-                  className="rounded-full bg-surface-2 px-3 py-1 text-sm text-accent-ink hover:bg-accent/15"
-                >
-                  #{tag} <span className="text-xs text-muted">{count}</span>
-                </button>
-              ))}
-            </div>
-          </Card>
-        )}
-        {typed.trim() && data && (
-          <Card>
-            {hits.length === 0 ? (
-              <p className="text-sm text-ink-2">Nada encontrado.</p>
-            ) : (
-              <ul className="divide-y divide-line">
-                {hits.map((hit) => (
-                  <li key={`${hit.kind}:${hit.kind === 'entry' ? hit.entry.id : hit.reflection.id}`}>
-                    <Link to={hitLink(hit, today)} className="block py-2.5">
-                      <Hit hit={hit} />
-                      <span className="mt-0.5 block text-xs text-muted">{hitPlace(hit, today, data.titles)}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {hits.length === 100 && <p className="mt-2 text-xs text-muted">Mostrando os 100 mais recentes.</p>}
-          </Card>
-        )}
-      </div>
-    </Page>
-  )
+  const wide = useWide()
+  const search = useSearch()
+  return wide ? <SearchDesk search={search} /> : <SearchPhone search={search} />
 }
 
-function Hit({ hit }: { hit: SearchHit }) {
-  if (hit.kind === 'entry') return <EntryHit entry={hit.entry} />
-  return <span className={cx('line-clamp-2 text-ink')}>{hit.reflection.text}</span>
+function SearchPhone({ search }: { search: Search }) {
+  const { today, asked, ask, found, of, leftAt } = search
+  const field = useRef<HTMLInputElement>(null)
+  const { ways, windows, leave, remember, view } = useWays(search, (stop) => {
+    remember()
+    if ('media' in stop.target) view(stop.target.media)
+  })
+  useEscape(leave)
+
+  // The keyboard comes up for a search still to be written, not over one there to be read.
+  const [blank] = useState(!asked.text.trim() && !hasFilters(asked.filters))
+  useEffect(() => {
+    if (blank) field.current?.focus()
+  }, [blank])
+
+  // Back from a result, the list is where it was; asked for something else, it starts from its top.
+  const at = useRef<string>(undefined)
+  const read = found !== undefined
+  useLayoutEffect(() => {
+    if (!read || at.current === of) return
+    if (at.current !== undefined) scrollScreen(0)
+    else if (leftAt) scrollScreen(leftAt)
+    at.current = of
+  }, [read, of, leftAt])
+  useLayoutEffect(() => {
+    const scroller = screenScroller()
+    return () => leaveSearchAt(scroller.scrollTop)
+  }, [])
+
+  const origin = searchOrigin()
+  return (
+    <Page
+      title="Busca"
+      back={{ to: origin, label: originName(origin) }}
+      bar={
+        <div className="pb-3">
+          <SearchField ref={field} value={asked.text} onChange={(text) => ask({ text })} />
+          <FilterChips filters={asked.filters} today={today} onChange={(filters) => ask({ filters })} className="scroll-fade-x -mx-4 mt-1 overflow-x-auto px-4 py-1.5" />
+        </div>
+      }
+    >
+      <article
+        className="paper flex-1"
+        aria-label="O que foi achado"
+        // Going down the list, the keyboard gives its room to it.
+        onTouchMove={() => {
+          if (document.activeElement === field.current) field.current?.blur()
+        }}
+      >
+        <SearchList search={search} ways={ways} />
+      </article>
+      {windows}
+    </Page>
+  )
 }

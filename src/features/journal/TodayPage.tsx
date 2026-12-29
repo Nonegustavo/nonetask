@@ -1,21 +1,17 @@
 import { Eye, EyeOff, Leaf, Search } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { DayPager } from '../../components/DayPager'
 import type { PagerDrag } from '../../components/SwipePager'
-import { IconButton, Page, SkeletonLines } from '../../components/ui'
-import { usePage, useSettings, useSettingsOnceRead } from '../../db/hooks'
+import { IconButton, Page } from '../../components/ui'
+import { useSettings } from '../../db/hooks'
 import { updateSettings } from '../../db/settings'
-import { holidayOn, holidaySettings } from '../../lib/holidays'
 import { formatDay, relativeDay, shiftDay, type DayKey } from '../../lib/dates'
 import { useToday } from '../../lib/useToday'
-import { LinkedLines, useLinked } from '../linked/LinkedLines'
-import { Bullets } from './Bullets'
+import { useAskedLine, useSearchBack, useWithSearch } from '../search/way'
 import { CopyPageButton } from './CopyPageButton'
 import { MonthBlock, OthersBlock } from './DayAside'
-import type { JournalPage } from './logic'
-import { ReflectionCard } from './Reflection'
-import { ensureRepeats } from './store'
+import { DayPaper } from './DayPaper'
 import { WeekStrip } from './WeekStrip'
 
 /**
@@ -35,6 +31,10 @@ export default function TodayPage() {
   // Another screen (a day of the month's calendar) opens a day as ?dia=AAAA-MM-DD.
   const asked = params.get('dia')
   const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today
+  // The search opens it at a bullet (?linha=…), and has its way back above the title.
+  const { line, letGo } = useAskedLine()
+  const back = useSearchBack()
+  const withSearch = useWithSearch()
   const turn = useCallback(
     (next: DayKey) =>
       setParams(
@@ -42,6 +42,7 @@ export default function TodayPage() {
           const params = new URLSearchParams(now)
           if (next === today) params.delete('dia')
           else params.set('dia', next)
+          params.delete('linha')
           return params
         },
         { replace: true },
@@ -59,9 +60,10 @@ export default function TodayPage() {
     [day],
   )
   const marked = preview?.from === day ? preview.to : day
+  const lineDay = line && day
   const drawDay = useCallback(
-    (key: DayKey) => <DayPaper day={key} today={today} autoFocus={quickNote && key === today} />,
-    [today, quickNote],
+    (key: DayKey) => <DayPaper day={key} today={today} autoFocus={quickNote && key === today} line={key === lineDay ? line : undefined} />,
+    [today, quickNote, line, lineDay],
   )
 
   return (
@@ -69,6 +71,7 @@ export default function TodayPage() {
       title={day === today ? 'Hoje' : day === shiftDay(today, 1) ? 'Amanhã' : relativeDay(day, today)}
       tone="today"
       wide
+      back={back}
       actions={
         <>
           <CopyPageButton page={{ log: 'daily', date: day }} title={formatDay(day, "EEEE, d 'de' MMMM 'de' yyyy")} reflectionId={`day:${day}`} hideDone={!!hideDone} />
@@ -76,14 +79,17 @@ export default function TodayPage() {
             <Search size={19} />
           </IconButton>
           {/* Modo zen: the day's tasks alone on the screen. */}
-          <IconButton label="Modo zen" onClick={() => navigate(day === today ? '/zen' : `/zen?dia=${day}`)}>
+          <IconButton label="Modo zen" onClick={() => navigate(withSearch(day === today ? '/zen' : `/zen?dia=${day}`), { state: { fromPage: true } })}>
             <Leaf size={19} />
           </IconButton>
           {/* Done tasks and events: shown (crossed) or left off the page. */}
           <IconButton
             label={hideDone ? 'Mostrar concluídas' : 'Ocultar concluídas'}
             aria-pressed={!!hideDone}
-            onClick={() => void updateSettings(() => ({ hideDone: !hideDone }))}
+            onClick={() => {
+              if (!hideDone && line) letGo()
+              void updateSettings(() => ({ hideDone: !hideDone }))
+            }}
           >
             {hideDone ? <EyeOff size={19} /> : <Eye size={19} />}
           </IconButton>
@@ -106,68 +112,5 @@ export default function TodayPage() {
         </aside>
       </div>
     </Page>
-  )
-}
-
-/** The longest a day's bullets wait for what comes above them. */
-const LINKED_WAIT_MS = 600
-
-/** One day's sheet. Every block on it is a whole number of the grid's rows, so the lines stay on the dots. */
-function DayPaper({ day, today, autoFocus }: { day: DayKey; today: DayKey; autoFocus: boolean }) {
-  const page: JournalPage = { log: 'daily', date: day }
-  const entries = usePage(page)
-  const settings = useSettingsOnceRead()
-  const holiday = holidayOn(day, holidaySettings(settings?.holidays))
-  const hideDone = !!settings?.hideDone
-  // The bullets come in once everything above them is known (the other apps' lines, folded or not), already in
-  // their place, instead of coming in first and being pushed from it.
-  const linked = useLinked(day, today)
-  const read = settings !== undefined && linked !== undefined
-  const [settled, setSettled] = useState(false)
-  useLayoutEffect(() => {
-    if (settled) return
-    if (read && entries !== undefined) return setSettled(true)
-    // The phone's calendar may take its time: the page doesn't wait for it longer than this.
-    const timer = setTimeout(() => setSettled(true), LINKED_WAIT_MS)
-    return () => clearTimeout(timer)
-  }, [settled, read, entries])
-  // The repeating bullets of today, or of a day ahead being planned, are written on its page. A day
-  // that passed keeps what it had.
-  useEffect(() => {
-    if (day >= today) void ensureRepeats(day)
-  }, [day, today])
-  return (
-    <article className="paper flex-1" aria-label={formatDay(day)} data-day={day}>
-      {/* Two rows of the grid: the day's number, big, in the orange, and the weekday and the month beside it. */}
-      <header className="mb-(--g) flex h-[calc(var(--g)*2)] items-center gap-2.5">
-        <span className="-ml-1 bg-paper px-1 font-display text-[46px] leading-none font-bold text-accent-ink tabular-nums">
-          {Number(day.slice(8))}
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="flex w-fit max-w-full items-baseline gap-2 bg-paper pr-1.5 pl-1 font-display text-xl leading-tight font-semibold">
-            <span className="truncate first-letter:uppercase">{formatDay(day, 'EEEE')}</span>
-            {day === today && <span className="shrink-0 font-sans text-xs font-semibold tracking-[0.06em] text-accent-ink uppercase">hoje</span>}
-          </h2>
-          <p className="w-fit max-w-full truncate bg-paper pr-1.5 pl-1 text-[13px] text-ink-2">
-            {formatDay(day, "MMMM 'de' yyyy")}
-            {holiday && <span className="text-app-note"> · feriado: {holiday.name}</span>}
-          </p>
-        </div>
-      </header>
-      {settled ? (
-        <>
-          <LinkedLines day={day} today={today} />
-          <Bullets page={page} entries={entries} empty="" adder={{ autoFocus }} hideDone={hideDone} />
-        </>
-      ) : (
-        <SkeletonLines lines={3} />
-      )}
-      {/* Hiding what's done hides the day's reflection too: the page keeps only what's still to do. */}
-      {settled && !hideDone && (
-        <div className="mt-(--g)">
-          <ReflectionCard page={{ date: day }} title="Reflexão do dia" onPaper />
-        </div>
-      )}
-    </article>
   )
 }

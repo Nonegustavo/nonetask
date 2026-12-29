@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../db/types'
-import { bulletSign, collapseLines, futureLogMonths, futureMonths, hideDoneLines, insideCounts, indent, isStale, leadingSigns, migratingChildren, migration, nextType, outdent, pageLines, parseQuick, quickText, reviewQueue, showsInFuture, stripTypeSign, writerPlace, writerRange } from './logic'
+import { bulletSign, collapseLines, foldsOver, futureLogMonths, futureMonths, hideDoneLines, insideCounts, indent, isStale, leadingSigns, migratingChildren, migration, nextType, outdent, pageLines, pageOf, parseQuick, quickText, reviewQueue, showsInFuture, stripTypeSign, withLine, writerPlace, writerRange } from './logic'
 
 let seq = 0
 const entry = (fields: Partial<Entry> = {}): Entry => ({
@@ -97,6 +97,95 @@ describe('hideDoneLines', () => {
     const note = entry({ order: 5, type: 'note', status: 'done' })
     const lines = hideDoneLines(pageLines([done, open, doneEvent, parent, child, doneParent, doneChild, note]))
     expect(lines.map((l) => l.entry.id)).toEqual([open.id, parent.id, child.id, note.id])
+  })
+})
+
+describe('withLine', () => {
+  const ids = (lines: { entry: Entry }[]) => lines.map((line) => line.entry.id)
+
+  it('brings back a line put away under folded bullets, with the ones it hangs under and nothing else', () => {
+    const first = entry({ order: 0 })
+    const trip = entry({ order: 1, collapsed: true })
+    const tickets = entry({ parentId: trip.id, order: 0, collapsed: true })
+    const seat = entry({ parentId: tickets.id, order: 0 })
+    const hotel = entry({ parentId: trip.id, order: 1 })
+    const last = entry({ order: 2 })
+    const all = pageLines([first, trip, tickets, seat, hotel, last])
+    const shown = collapseLines(all)
+    expect(ids(shown)).toEqual([first.id, trip.id, last.id])
+    expect(ids(withLine(all, shown, seat.id))).toEqual([first.id, trip.id, tickets.id, seat.id, last.id])
+    expect(ids(withLine(all, shown, hotel.id))).toEqual([first.id, trip.id, hotel.id, last.id])
+  })
+
+  it('brings what hangs under it along, unless it is folded itself', () => {
+    const house = entry({ order: 0, collapsed: true })
+    const list = entry({ parentId: house.id, order: 0 })
+    const bread = entry({ parentId: list.id, order: 0 })
+    const fruit = entry({ parentId: list.id, order: 1, collapsed: true })
+    const apple = entry({ parentId: fruit.id, order: 0 })
+    const other = entry({ parentId: house.id, order: 1 })
+    const all = pageLines([house, list, bread, fruit, apple, other])
+    expect(ids(withLine(all, collapseLines(all), list.id))).toEqual([house.id, list.id, bread.id, fruit.id])
+    expect(ids(withLine(all, collapseLines(all), fruit.id))).toEqual([house.id, list.id, fruit.id])
+  })
+
+  it('leaves the page as it is when the line already shows, is not there or none is asked for', () => {
+    const open = entry({ order: 0 })
+    const folded = entry({ order: 1, collapsed: true })
+    const under = entry({ parentId: folded.id, order: 0 })
+    const all = pageLines([open, folded, under])
+    const shown = collapseLines(all)
+    for (const id of [open.id, 'outra', undefined]) expect(withLine(all, shown, id)).toBe(shown)
+  })
+})
+
+describe('foldsOver', () => {
+  const trip = entry({ order: 0, collapsed: true })
+  const tickets = entry({ parentId: trip.id, order: 0 })
+  const seat = entry({ parentId: tickets.id, order: 0, collapsed: true })
+  const window = entry({ parentId: seat.id, order: 0 })
+  const lines = pageLines([trip, tickets, seat, window, entry({ order: 1 })])
+
+  it('names the folded bullets to open for what is written under one to show', () => {
+    expect(foldsOver(lines, seat.id)).toEqual([seat.id, trip.id])
+    expect(foldsOver(lines, tickets.id)).toEqual([trip.id])
+    // At the top level there is nothing over it.
+    expect(foldsOver(lines, undefined)).toEqual([])
+  })
+
+  it('leaves folded what is over the line asked for, which shows with its own lines', () => {
+    expect(foldsOver(lines, tickets.id, tickets.id)).toEqual([])
+    expect(foldsOver(lines, seat.id, tickets.id)).toEqual([seat.id])
+    // Written beside it, under what it hangs from, it wouldn't show.
+    expect(foldsOver(lines, trip.id, tickets.id)).toEqual([trip.id])
+  })
+})
+
+describe('pageOf', () => {
+  it('says the page a bullet is on, the older future log being its month\'s list', () => {
+    expect(pageOf(entry({ date: '2026-12-13' }))).toEqual({ log: 'daily', date: '2026-12-13' })
+    expect(pageOf(entry({ log: 'monthly', date: undefined, month: '2026-11' }))).toEqual({ log: 'monthly', month: '2026-11' })
+    expect(pageOf(entry({ log: 'future', date: undefined, month: '2027-02' }))).toEqual({ log: 'monthly', month: '2027-02' })
+    expect(pageOf(entry({ log: 'collection', date: undefined, collection: 'c1' }))).toEqual({ log: 'collection', collection: 'c1' })
+  })
+})
+
+describe('hideDoneLines with the line asked for', () => {
+  const ids = (lines: { entry: Entry }[]) => lines.map((line) => line.entry.id)
+  const open = entry({ order: 0 })
+  const done = entry({ order: 1, status: 'done' })
+  const note = entry({ parentId: done.id, order: 0, type: 'note' })
+  const step = entry({ parentId: done.id, order: 1, status: 'done' })
+  const detail = entry({ parentId: step.id, order: 0, type: 'note' })
+  const other = entry({ order: 2, status: 'done' })
+  const all = pageLines([open, done, note, step, detail, other])
+
+  it('shows it as if it were not done, with its notes and the ones it hangs under, and nothing else that is done', () => {
+    expect(ids(hideDoneLines(all))).toEqual([open.id])
+    expect(ids(hideDoneLines(all, done.id))).toEqual([open.id, done.id, note.id])
+    expect(ids(hideDoneLines(all, step.id))).toEqual([open.id, done.id, note.id, step.id, detail.id])
+    expect(ids(hideDoneLines(all, note.id))).toEqual([open.id, done.id, note.id])
+    expect(ids(hideDoneLines(all, open.id))).toEqual([open.id])
   })
 })
 

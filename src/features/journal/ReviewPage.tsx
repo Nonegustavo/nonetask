@@ -4,6 +4,7 @@ import { useReview } from '../../db/hooks'
 import { feedback } from '../../lib/haptics'
 import { monthLabel, monthOf, shiftMonth } from '../../lib/months'
 import { useToday } from '../../lib/useToday'
+import { SearchButton } from '../search/SearchButton'
 import { MigrateActions, whereLabel } from './EntrySheet'
 import { LineText } from './Bullets'
 import { SummaryItem } from './DaySummary'
@@ -33,6 +34,7 @@ export default function ReviewPage() {
       title="Revisão"
       subtitle={queue && queue.length > 0 ? `${queue.length} para decidir` : undefined}
       tone="review"
+      actions={<SearchButton />}
     >
       {!queue ? (
         <SkeletonCard lines={2} />

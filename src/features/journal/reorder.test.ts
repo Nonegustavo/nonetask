@@ -41,6 +41,15 @@ describe('reorder', () => {
     expect(fullIndex(all, all, 'a', 3)).toBe(3)
   })
 
+  it('leaves a line where it was when none of the ones it goes among shows', () => {
+    // c was found by the search under p, which is folded: the others under p don't show.
+    const all = [line('p', 0), line('a', 1, 'p'), line('b', 1, 'p'), line('c', 1, 'p'), line('d', 1, 'p'), line('q', 0)]
+    const shown = [line('p', 0), line('c', 1, 'p'), line('q', 0)]
+    expect(fullIndex(all, shown, 'c', 0)).toBe(2)
+    // An only child has nowhere to go.
+    expect(fullIndex([line('p', 0), line('a', 1, 'p')], [line('p', 0), line('a', 1, 'p')], 'a', 0)).toBe(0)
+  })
+
   it('makes the lines between where a line was and where it would go step aside', () => {
     // Five lines, the one at 2 lifted. `to` is its place among the other four.
     const steps = (to: number) => [0, 1, 3, 4].map((at) => stepAside(at, 2, to))

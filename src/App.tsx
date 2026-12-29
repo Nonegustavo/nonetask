@@ -4,9 +4,11 @@ import { Layout } from './components/Layout'
 import { ToastProvider } from './components/Toast'
 import { Button } from './components/ui'
 import TodayPage from './features/journal/TodayPage'
+import { watchOrigin } from './features/search/session'
+import { startSearchKey } from './features/search/shortcut'
 import { startBack } from './lib/back'
 
-/** An old link to a month's page: the future log, at that month (?mes=AAAA-MM). */
+/** An old link to the months' page there was: the future log, at that month (?mes=AAAA-MM). */
 function MonthToFuture() {
   const { search } = useLocation()
   return <Navigate to={`/futuro${search}`} replace />
@@ -15,6 +17,7 @@ function MonthToFuture() {
 // Hash routing works the same on GitHub Pages, in the installed PWA and inside Capacitor.
 const ReviewPage = lazy(() => import('./features/journal/ReviewPage'))
 const FuturePage = lazy(() => import('./features/journal/FuturePage'))
+const MonthPage = lazy(() => import('./features/journal/MonthPage'))
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'))
 const SearchPage = lazy(() => import('./features/search/SearchPage'))
 const ZenPage = lazy(() => import('./features/zen/ZenPage'))
@@ -43,6 +46,8 @@ const router = createHashRouter([
       // The month's page went away (the future log does what it did): an old link opens the future log there.
       { path: 'mes', element: <MonthToFuture /> },
       { path: 'futuro', element: <FuturePage /> },
+      // The list and the reflection of a month gone by, opened by the search.
+      { path: 'mes/:month', element: <MonthPage /> },
       { path: 'ajustes', element: <SettingsPage /> },
       { path: 'busca', element: <SearchPage /> },
       // One route for the list and a collection: on the computer both are on the screen, and the list stays.
@@ -55,6 +60,8 @@ const router = createHashRouter([
 ])
 
 startBack(router, 'nonetaskBack')
+watchOrigin(router)
+startSearchKey(router)
 
 /** Usually a page chunk that changed after an app update; reloading fetches the new one. */
 function RouteError() {

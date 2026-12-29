@@ -207,8 +207,11 @@ export async function saveReflection(
   return save(database.reflections, { id: reflectionId(page), ...page, text, ...(question && { question }) })
 }
 
-/** The bullets that start a series still running (one deleted alone still counts: its series goes on). */
-export const repeatingSources = (database: NoneTaskDB = db): Promise<Entry[]> => database.entries.filter(repeats).toArray()
+/**
+ * The bullets that start a series still running (one deleted alone still counts: its series goes on). All the rows are
+ * read at once and sorted out here: one by one in the database it takes five times longer, and the search waits for it.
+ */
+export const repeatingSources = async (database: NoneTaskDB = db): Promise<Entry[]> => (await database.entries.toArray()).filter(repeats)
 
 /** Makes the holidays in the settings the ones the repetitions go by (they may not have loaded yet). */
 export async function loadHolidays(database: NoneTaskDB = db): Promise<void> {

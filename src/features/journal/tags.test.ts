@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { hasTags, tagCounts, tagParts, tagsOf } from './tags'
+import { NO_FILTERS, searchAddress } from '../search/filters'
+import { hasTags, tagLink, tagParts, tagsOf } from './tags'
 
 describe('tags', () => {
   it('finds #tags after a space or at the start', () => {
@@ -20,11 +21,7 @@ describe('tags', () => {
     for (const text of ['#a b #c', 'x (#y) z', 'nada aqui']) expect(tagParts(text).map((p) => p.text).join('')).toBe(text)
   })
 
-  it('counts the tags, the most used first', () => {
-    expect(tagCounts(['#a #b', '#B', '#c', 'nada'])).toEqual([
-      { tag: 'b', count: 2 },
-      { tag: 'a', count: 1 },
-      { tag: 'c', count: 1 },
-    ])
+  it('leads to the search of it, by the address the search itself has', () => {
+    for (const tag of ['livro', 'ideia-boa', 'Fogão']) expect(tagLink(tag)).toBe(searchAddress(`#${tag} `, NO_FILTERS))
   })
 })

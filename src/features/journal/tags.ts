@@ -31,12 +31,8 @@ export const tagsOf = (text: string): string[] => [...new Set(tagParts(text).fla
 
 export const hasTags = (text: string): boolean => tagParts(text).some((part) => part.tag)
 
-/** Every tag of the bullets, the most used first, with how many bullets have it. */
-export function tagCounts(texts: string[]): { tag: string; count: number }[] {
-  const counts = new Map<string, number>()
-  for (const text of texts) for (const tag of tagsOf(text)) counts.set(tag, (counts.get(tag) ?? 0) + 1)
-  return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'pt-BR'))
-}
-
-/** Where a tag leads: the search, with the tag as the query. */
-export const tagLink = (tag: string): string => `/busca?q=${encodeURIComponent(`#${tag}`)}`
+/**
+ * Where a tag leads: the search, with the tag as the query (the space after it says it is written whole). As the
+ * search itself writes its address (`searchAddress`), for it to know its list coming back.
+ */
+export const tagLink = (tag: string): string => `/busca?${new URLSearchParams({ q: `#${tag} ` })}`

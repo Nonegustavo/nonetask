@@ -6,8 +6,10 @@ import { useReviewCount } from '../db/hooks'
 import { db, SETTINGS_ID } from '../db/schema'
 import { applyDots } from '../lib/dots'
 import { applyTheme } from '../lib/theme'
+import { searchOf } from '../features/journal/address'
 import { SyncLine } from '../features/settings/SyncLine'
 import { purgeTrash } from '../features/trash/store'
+import { searchOrigin } from '../features/search/session'
 import { useSharedIn } from '../features/share/receive'
 import { scrollToTop } from '../lib/motion'
 import { ownScroller, scrollScreen } from '../lib/scroll'
@@ -40,14 +42,18 @@ const DESK: Section[] = [
 ]
 
 /** Screens reached from a section: its place stays lit in a menu that doesn't list them. */
-const CHILDREN: Record<string, string> = { '/busca': '/', '/lixeira': '/ajustes', '/anexos': '/ajustes' }
+const CHILDREN: Record<string, string> = { '/zen': '/', '/lixeira': '/ajustes', '/anexos': '/ajustes' }
 
 const under = (pathname: string, path: string) => (path === '/' ? pathname === '/' : pathname === path || pathname.startsWith(`${path}/`))
 
-/** Which place of a menu the screen at `pathname` belongs to: its own, else the section it is reached from. */
-function currentPlace(pathname: string, menu: Section[]): string | undefined {
+/** Which place of a menu the screen at `pathname` belongs to: its own, else the section it is reached from. `searched`: the search opened it. */
+function currentPlace(pathname: string, menu: Section[], searched = false): string | undefined {
   const own = menu.find((section) => under(pathname, section.to))
-  return own?.to ?? CHILDREN[pathname]
+  if (own) return own.to
+  // The page of a month gone by is in no menu: it belongs to the search or, as the search does, to the screen it was opened from.
+  if (pathname.startsWith('/mes/') && searched) return currentPlace('/busca', menu)
+  if (pathname === '/busca' || pathname.startsWith('/mes/')) return currentPlace(searchOrigin().split('?')[0], menu)
+  return CHILDREN[pathname]
 }
 
 const toneFor = (pathname: string): Tone => SECTIONS.find((s) => s.to !== '/' && under(pathname, s.to))?.tone ?? 'today'
@@ -72,7 +78,7 @@ function DeskLink({ section: { to, label, icon: Icon }, active, badge }: { secti
       to={to}
       aria-current={active ? 'page' : undefined}
       aria-label={badge ? `${label}, ${badge} para decidir` : label}
-      title={label}
+      title={to === '/busca' ? `${label} (Ctrl+K)` : label}
       className={cx(
         'flex size-11 shrink-0 items-center justify-center rounded-[10px] transition xl:h-9 xl:w-full xl:justify-start xl:gap-3 xl:px-3',
         active ? 'bg-accent/18 text-accent-ink' : 'text-ink-2 hover:bg-surface hover:text-ink',
@@ -130,18 +136,20 @@ export function Layout() {
   }, [])
   // In the Android app, what another app shares here becomes a bullet of today.
   useSharedIn()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const tone = toneFor(pathname)
-  const onDesk = currentPlace(pathname, [...DESK, SECTIONS[4]])
-  const onPhone = currentPlace(pathname, SECTIONS)
+  const searched = searchOf({ pathname, search }) !== undefined
+  const onDesk = currentPlace(pathname, [...DESK, SECTIONS[4]], searched)
+  const onPhone = currentPlace(pathname, SECTIONS, searched)
   const waiting = useReviewCount()
   // A new screen opens at its top: all screens share the page's scroll. Not the list a screen was opened from, on
-  // the phone: it stayed under that screen (the collections), and going back finds it where it was left.
+  // the phone: it stayed under that screen (the collections), and going back finds it where it was left. Nor the
+  // search there, which puts itself where it was when one of its results is left.
   const last = useRef(pathname)
   useEffect(() => {
     const before = last.current
     last.current = pathname
-    if (before.startsWith(`${pathname}/`) && ownScroller()) return
+    if ((before.startsWith(`${pathname}/`) || pathname === '/busca') && ownScroller()) return
     scrollScreen(0)
   }, [pathname])
 

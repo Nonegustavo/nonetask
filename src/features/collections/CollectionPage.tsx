@@ -8,16 +8,15 @@ import { Button, Field, IconButton, Page, Switch, TextInput, cx } from '../../co
 import { pageRows } from '../../db/pages'
 import { db } from '../../db/schema'
 import { useWide } from '../../lib/useWide'
-import { Bullets } from '../journal/Bullets'
 import { CopyPageButton } from '../journal/CopyPageButton'
 import { isOn, type JournalPage } from '../journal/logic'
 import { DrawingSheet } from '../drawing/DrawingSheet'
+import { useAskedLine, useSearchBack } from '../search/way'
+import { CollectionLines } from './CollectionLines'
 import { Cover } from './Cover'
 import { CoverLibrary } from './CoverLibrary'
-import { Backlinks } from './Backlinks'
 import { rememberCollection } from './last'
 import { deleteCollection, renameCollection, restoreCollection, setCover, updateCollection } from './store'
-import { TrackerGrid } from './TrackerGrid'
 
 /**
  * One collection: its bullets on the dot grid, written like a day's page. Renamed or deleted from the top.
@@ -31,6 +30,8 @@ export default function CollectionPage({ enter }: { enter?: 'side' }) {
   const navigate = useNavigate()
   const toast = useToast()
   const wide = useWide()
+  const { line, letGo } = useAskedLine()
+  const searchBack = useSearchBack()
   // The collection and its bullets, read together and marked with whose they are: until the one asked for is read,
   // this is still the one before it. A collection of null: read, and not there.
   const read = useLiveQuery(async () => {
@@ -75,8 +76,8 @@ export default function CollectionPage({ enter }: { enter?: 'side' }) {
       title={collection?.title ?? ''}
       lead={collection && <Cover collection={collection} />}
       enter={enter}
-      // On the computer the list is beside it.
-      back={wide ? undefined : { to: '/colecoes', label: 'Coleções' }}
+      // To the search it was opened from, or to the list (which on the computer is beside it).
+      back={searchBack ?? (wide ? undefined : { to: '/colecoes', label: 'Coleções' })}
       actions={
         <>
           <CopyPageButton page={{ log: 'collection', collection: id }} title={collection?.title ?? ''} hideDone={!!collection?.hideDone} />
@@ -84,7 +85,10 @@ export default function CollectionPage({ enter }: { enter?: 'side' }) {
           <IconButton
             label={collection?.hideDone ? 'Mostrar concluídas' : 'Ocultar concluídas'}
             aria-pressed={!!collection?.hideDone}
-            onClick={() => void updateCollection(id, { hideDone: collection?.hideDone ? undefined : true })}
+            onClick={() => {
+              if (!collection?.hideDone && line) letGo()
+              void updateCollection(id, { hideDone: collection?.hideDone ? undefined : true })
+            }}
           >
             {collection?.hideDone ? <EyeOff size={19} /> : <Eye size={19} />}
           </IconButton>
@@ -113,15 +117,7 @@ export default function CollectionPage({ enter }: { enter?: 'side' }) {
             the paper around it stays. Until it is read, the one before waits out of sight: the screen has already
             gone back to its top for the next one. */}
         <div key={id} className={cx(shown?.swapped && 'animate-fade', read && !current && 'invisible')}>
-          {collection?.kind === 'tracker' && <TrackerGrid collection={collection} />}
-          <Bullets
-            page={{ log: 'collection', collection: id }}
-            entries={entries}
-            empty=""
-            adder={{ placeholder: collection?.hint ?? 'Escreva aqui…' }}
-            hideDone={!!collection?.hideDone}
-          />
-          <Backlinks id={id} />
+          <CollectionLines id={id} collection={collection} entries={entries} line={line} />
         </div>
       </article>
 

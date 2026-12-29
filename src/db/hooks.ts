@@ -18,16 +18,17 @@ export const useSettingsOnceRead = (): Settings | undefined => useLiveQuery(asyn
 /** The settings; the defaults while they load. */
 export const useSettings = (): Settings => useSettingsOnceRead() ?? fallbackSettings
 
-/** The bullets of one page (not deleted); undefined while loading. */
-export function usePage(page: JournalPage): Entry[] | undefined {
+/** The bullets of one page (not deleted); undefined while loading. `coming`: on a day's page, with the repeating ones still to be written there. */
+export function usePage(page: JournalPage, coming = false): Entry[] | undefined {
   const key = pageKey(page)
   return useLiveQuery(
     async () => {
+      if (coming && page.log === 'daily') return readDaysAhead(shiftDay(page.date, -1), page.date)
       return (await pageRows(page)).filter((e) => isOn(e, page))
     },
     // The page is identified by its key: a new object for the same page doesn't read again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key],
+    [key, coming],
   )
 }
 

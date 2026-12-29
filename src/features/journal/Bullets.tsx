@@ -11,18 +11,20 @@ import type { Entry, EntryType, Place } from '../../db/types'
 import { formatDay } from '../../lib/dates'
 import { monthLabel } from '../../lib/months'
 import { feedback } from '../../lib/haptics'
+import type { Range } from '../../lib/ranges'
 import { EntrySheet, RemoveSeriesSheet } from './EntrySheet'
 import { LineEditor, type LineMoves } from './LineEditor'
-import { byOrder, collapseLines, hideDoneLines, indent, insideCounts, isStale, pageKey, pageLines, quickText, writerPlace, writerRange, type JournalPage, type Line, type QuickEntry } from './logic'
+import { byOrder, collapseLines, foldsOver, hideDoneLines, indent, insideCounts, isStale, pageKey, pageLines, quickText, withLine, writerPlace, writerRange, type JournalPage, type Line, type QuickEntry } from './logic'
 import { entryMarks } from './marks'
 import { MarkCell, MarkPicker } from './MarkControls'
 import { SelectionBar, useSelection } from './Selection'
 import { SignActions } from './SignActions'
 import { AttachmentChips } from '../attachments/AttachmentChips'
 import { attachTo } from '../attachments/store'
-import { Formatted } from './Formatted'
+import { Formatted, Tinted } from './Formatted'
 import { tagLink } from './tags'
 import { Sign, signShape } from './Sign'
+import { foundClass, useFound } from './found'
 import { fullIndex, useReorder, type Dragging } from './reorder'
 import { useFoldMotion } from './foldMotion'
 import { useSwapMotion } from './swapMotion'
@@ -59,6 +61,8 @@ export function Bullets({
   empty,
   adder,
   hideDone: hideDoneHere,
+  line,
+  lineStays,
 }: {
   page: JournalPage
   entries: Entry[] | undefined
@@ -66,6 +70,10 @@ export function Bullets({
   adder?: Adder
   /** Whether what's done is left off this page; without it, as the day pages have it (Ajustes). */
   hideDone?: boolean
+  /** The bullet the page was opened at (from the search): it shows even when folded away or hidden, in the middle of the screen, tinted for a moment. */
+  line?: string
+  /** It goes on marked, as the one chosen in the search beside the page. */
+  lineStays?: boolean
 }) {
   const [sheet, setSheet] = useState<{ id: string; draft?: QuickEntry }>()
   const [editing, setEditing] = useState<string>()
@@ -85,9 +93,13 @@ export function Bullets({
   const hideDone = hideDoneHere ?? settings.hideDone
   const titles = useLiveQuery(async () => new Map((await db.collections.toArray()).map((c) => [c.id, c.title])), [])
   const all = entries ? pageLines(entries) : []
-  const unfolded = hideDone ? hideDoneLines(all) : all
+  const unfolded = hideDone ? hideDoneLines(all, line) : all
+  // The line asked for comes back from under a fold; folding it away again by hand puts it back there.
+  const [asked, setAsked] = useState({ line, putAway: false })
+  if (asked.line !== line) setAsked({ line, putAway: false })
+  const cameBack = asked.putAway ? undefined : line
   // What hangs under a folded bullet is put away; the bullet shows how many.
-  const lines = collapseLines(unfolded)
+  const lines = withLine(unfolded, collapseLines(unfolded), cameBack)
   const inside = insideCounts(unfolded)
   const selection = useSelection()
   const { list, dragging, start } = useReorder(
@@ -108,8 +120,14 @@ export function Bullets({
     const from = lines.findIndex((l) => l.entry.id === entry.id)
     const under: string[] = []
     for (let i = from + 1; i < lines.length && lines[i].depth > lines[from].depth; i++) under.push(lines[i].entry.id)
-    folding.fold(under, () => void setCollapsed(entry.id, true))
+    folding.fold(under, () => {
+      if (line && under.includes(line)) setAsked({ line, putAway: true })
+      void setCollapsed(entry.id, true)
+    })
   }
+  const tinted = useFound(line, !!line && lines.some((l) => l.entry.id === line), () =>
+    list.current?.querySelector(`[data-entry-id="${CSS.escape(line ?? '')}"]`),
+  )
   const gliding = (go: (() => void) | undefined) =>
     go &&
     (() => {
@@ -153,10 +171,12 @@ export function Bullets({
     up: gliding(at > 0 ? () => setWriter({ page: key, after: writerAfter(at - 1), depth: place.depth }) : undefined),
     down: gliding(at < lines.length ? () => setWriter({ page: key, after: writerAfter(at + 1), depth: place.depth }) : undefined),
   }
+  // Written under a folded bullet: it opens, so what was written shows.
+  const unfoldHere = () => {
+    for (const id of foldsOver(all, place.parentId, cameBack)) void setCollapsed(id, false)
+  }
   const write = (quick: QuickEntry) => {
-    // Written under a folded bullet: it opens, so what was written shows.
-    const parent = place.parentId && entries?.find((e) => e.id === place.parentId)
-    if (parent && parent.collapsed) void setCollapsed(parent.id, false)
+    unfoldHere()
     // At the end and at the top level: written at the end of the page, as always.
     if (writer.after === undefined && place.depth === 0) return void addEntry(page, quick)
     void addEntryAt(page, quick, place.parentId, place.afterId).then((row) => {
@@ -170,6 +190,7 @@ export function Bullets({
       for (const quick of quicks) await addEntry(page, quick)
       return
     }
+    unfoldHere()
     let afterId = place.afterId
     for (const quick of quicks) afterId = (await addEntryAt(page, quick, place.parentId, afterId)).id
     setWriter((now) => (now.page === key && now.after !== undefined ? { ...now, after: afterId, depth: place.depth } : now))
@@ -276,6 +297,7 @@ export function Bullets({
                 lifted={dragging?.id === entry.id ? dragging : undefined}
                 marked={ids?.has(entry.id)}
                 onToggle={() => selection.toggle(entry.id)}
+                found={entry.id === line ? foundClass(tinted, lineStays) : undefined}
               />
             ),
           ]),
@@ -322,6 +344,7 @@ function BulletRow({
   lifted,
   marked,
   onToggle,
+  found,
 }: {
   entry: Entry
   depth: number
@@ -340,6 +363,8 @@ function BulletRow({
   /** Whether it is among the bullets marked; undefined while none is being marked. */
   marked?: boolean
   onToggle: () => void
+  /** The look of the line the page was opened at. */
+  found?: string
 }) {
   const closed = entry.status !== 'open'
   const cancelled = entry.status === 'cancelled'
@@ -367,6 +392,7 @@ function BulletRow({
       }}
       className={cx(
         'g-line relative flex items-start select-none [-webkit-touch-callout:none]',
+        !lifted && found,
         lifted && 'z-10 rounded-md bg-surface-2 shadow-lg shadow-black/40 ring-1 light:shadow-black/10 ring-line',
       )}
       style={{ ...indentStyle(depth), ...(lifted && { transform: `translateY(${lifted.dy}px)` }) }}
@@ -472,14 +498,29 @@ export function placeLabel(place: Place, titles?: Map<string, string>): string {
 
 /**
  * What a line says: its time and its text. A dropped bullet is struck through by one even line, the
- * same on every line it takes, carried on from its sign (the sign draws the start of it).
+ * same on every line it takes, carried on from its sign (the sign draws the start of it). `found` and
+ * `timeFound`: what the search found in it, to be tinted.
  */
-export function LineText({ entry, struck }: { entry: Pick<Entry, 'time' | 'text' | 'type'>; struck?: boolean }) {
+export function LineText({
+  entry,
+  struck,
+  found,
+  timeFound,
+}: {
+  entry: Pick<Entry, 'time' | 'text' | 'type'>
+  struck?: boolean
+  found?: readonly Range[]
+  timeFound?: boolean
+}) {
   return (
     <span className={cx(struck && 'strike')}>
-      {entry.time && <span className="mr-1.5 font-display text-sm leading-none tabular-nums text-ink-2">{entry.time}</span>}
+      {entry.time && (
+        <span className="mr-1.5 font-display text-sm leading-none tabular-nums text-ink-2">
+          <Tinted text={entry.time} found={timeFound ? [{ from: 0, to: entry.time.length }] : undefined} />
+        </span>
+      )}
       <span className={cx(entry.type === 'note' && !struck && 'text-ink-2')}>
-        <Formatted text={entry.text} />
+        <Formatted text={entry.text} found={found} />
       </span>
     </span>
   )

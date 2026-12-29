@@ -15,6 +15,11 @@ describe('backStep', () => {
   it('leaves the app from the first screen', () => {
     expect(backStep({ open: false, parent: false, pathname: '/' })).toBe('leave')
   })
+
+  it('goes back to the search from a day it opened on the first screen', () => {
+    expect(backStep({ open: false, parent: true, pathname: '/' })).toBe('parent')
+    expect(backStep({ open: true, parent: true, pathname: '/' })).toBe('close')
+  })
 })
 
 describe('keepOneEntry', () => {

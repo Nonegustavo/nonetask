@@ -27,3 +27,27 @@ export function scrollScreen(top: number, behavior: ScrollBehavior = 'auto'): vo
 
 /** The classes of an element that scrolls the screen on the phone (with `data-scroller` on it). */
 export const SCROLLER = 'max-lg:min-h-0 max-lg:flex-1 max-lg:touch-pan-y max-lg:touch-pinch-zoom max-lg:overflow-x-hidden max-lg:overflow-y-auto max-lg:overscroll-contain'
+
+/** What scrolls an element: the nearest box around it with a scroll of its own, else the page. */
+function scrollerOf(element: Element): HTMLElement | undefined {
+  for (let box = element.parentElement; box && box !== document.body; box = box.parentElement) {
+    const { overflowY } = getComputedStyle(box)
+    if (overflowY === 'auto' || overflowY === 'scroll') return box
+  }
+  return undefined
+}
+
+/**
+ * Brings an element into sight, in the middle of what scrolls around it (one taller than that shows from its start).
+ * One already well in sight stays where it is.
+ */
+export function scrollToMiddle(element: Element): void {
+  const own = scrollerOf(element)
+  const box = own?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight, height: window.innerHeight }
+  const rect = element.getBoundingClientRect()
+  // The bars that stay at the top of the page (its title, the week) cover some of it.
+  if (rect.top >= box.top + box.height / 4 && rect.bottom <= box.bottom - box.height / 8) return
+  const above = Math.max((box.height - rect.height) / 2, box.height / 4)
+  const scroller = own ?? (document.scrollingElement as HTMLElement | null) ?? document.documentElement
+  scroller.scrollTo({ top: scroller.scrollTop + rect.top - box.top - above })
+}

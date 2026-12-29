@@ -42,16 +42,17 @@ export function siblingSpans(lines: Line[], id: string): { id: string; last: str
 
 /**
  * A place among the siblings on screen (`shown`, with done bullets hidden) as a place among all of them:
- * before the sibling it was dropped above, or just after the last one showing.
+ * before the sibling it was dropped above, or just after the last one showing. With none of them on screen,
+ * nothing says where it went: it stays where it was.
  */
 export function fullIndex(all: Line[], shown: Line[], id: string, index: number): number {
-  const everyOther = siblingSpans(all, id)
-    .map((span) => span.id)
-    .filter((other) => other !== id)
+  const siblings = siblingSpans(all, id).map((span) => span.id)
+  const everyOther = siblings.filter((other) => other !== id)
   const shownOthers = siblingSpans(shown, id)
     .map((span) => span.id)
     .filter((other) => other !== id)
-  if (shownOthers.length === everyOther.length || shownOthers.length === 0) return index
+  if (shownOthers.length === everyOther.length) return index
+  if (shownOthers.length === 0) return siblings.indexOf(id)
   if (index < shownOthers.length) return everyOther.indexOf(shownOthers[index])
   return everyOther.indexOf(shownOthers.at(-1)!) + 1
 }

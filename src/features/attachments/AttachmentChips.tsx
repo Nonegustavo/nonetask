@@ -6,6 +6,7 @@ import { cx } from '../../components/ui'
 import { db } from '../../db/schema'
 import type { Attachment, Media } from '../../db/types'
 import { formatDay } from '../../lib/dates'
+import { useWithSearch } from '../search/way'
 import { linkName, mediaName } from './store'
 import { Viewer } from './Viewer'
 
@@ -35,6 +36,7 @@ export function AttachmentChips({ attach, className, onRemove }: { attach: Attac
 }
 
 function Chip({ attachment }: { attachment: Attachment }) {
+  const withSearch = useWithSearch()
   if (attachment.kind === 'link')
     return (
       <a href={attachment.url} target="_blank" rel="noopener noreferrer" className={CHIP} title={attachment.url}>
@@ -44,7 +46,7 @@ function Chip({ attachment }: { attachment: Attachment }) {
     )
   if (attachment.kind === 'day')
     return (
-      <Link to={`/?dia=${attachment.date}`} className={CHIP} title={formatDay(attachment.date)}>
+      <Link to={withSearch(`/?dia=${attachment.date}`)} className={CHIP} title={formatDay(attachment.date)}>
         <CalendarDays size={13} className="shrink-0" />
         <span className="tabular-nums">{formatDay(attachment.date, 'dd/MM')}</span>
       </Link>
@@ -55,8 +57,9 @@ function Chip({ attachment }: { attachment: Attachment }) {
 
 function CollectionChip({ id }: { id: string }) {
   const collection = useLiveQuery(() => db.collections.get(id), [id])
+  const withSearch = useWithSearch()
   return (
-    <Link to={`/colecoes/${id}`} className={CHIP}>
+    <Link to={withSearch(`/colecoes/${id}`)} className={CHIP}>
       <FolderOpen size={13} className="shrink-0" />
       <span className="truncate">{collection && !collection.deleted ? collection.title : 'coleção'}</span>
     </Link>

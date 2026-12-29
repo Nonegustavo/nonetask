@@ -170,6 +170,13 @@ export function placeOf(page: JournalPage): Pick<Entry, 'log' | 'date' | 'month'
   return { log: 'monthly', month: page.month }
 }
 
+/** The page a bullet is on (what the older future log kept is on its month's list). */
+export function pageOf(entry: Pick<Entry, 'log' | 'date' | 'month' | 'collection'>): JournalPage {
+  if (entry.log === 'daily') return { log: 'daily', date: entry.date ?? '' }
+  if (entry.log === 'collection') return { log: 'collection', collection: entry.collection ?? '' }
+  return { log: 'monthly', month: entry.month ?? '' }
+}
+
 /** A bullet in the order a page shows it, with how deep it hangs. */
 export interface Line {
   entry: Entry
@@ -231,16 +238,17 @@ export function insideCounts(lines: Line[]): Map<string, number> {
 /**
  * The lines left when done bullets are hidden: a done or cancelled task or event goes, and what hangs
  * under it goes with it (a note, a done task). It stays only when a task or an event under it is still
- * not done: then it keeps its place, so that one keeps hanging where it was.
+ * not done: then it keeps its place, so that one keeps hanging where it was. The one asked for (by the
+ * search) shows as if it weren't done.
  */
-export function hideDoneLines(lines: Line[]): Line[] {
-  const isDone = (entry: Entry) => (entry.status === 'done' || entry.status === 'cancelled') && entry.type !== 'note'
-  // Whether a line has, somewhere under it, a task or an event that isn't done.
+export function hideDoneLines(lines: Line[], asked?: string): Line[] {
+  const isDone = (entry: Entry) => entry.id !== asked && (entry.status === 'done' || entry.status === 'cancelled') && entry.type !== 'note'
+  // Whether a line has, somewhere under it, a task or an event that isn't done, or the one asked for.
   const holds = new Array<boolean>(lines.length).fill(false)
   for (let i = lines.length - 1; i >= 0; i--) {
     for (let j = i + 1; j < lines.length && lines[j].depth > lines[i].depth; j++) {
       const { entry } = lines[j]
-      if ((entry.type !== 'note' && !isDone(entry)) || holds[j]) {
+      if (entry.id === asked || (entry.type !== 'note' && !isDone(entry)) || holds[j]) {
         holds[i] = true
         break
       }
@@ -256,6 +264,37 @@ export function hideDoneLines(lines: Line[]): Line[] {
     parents.push({ depth, shown: shown[i] })
   })
   return lines.filter((_, i) => shown[i])
+}
+
+/** The line at `at` and the ones it hangs under, from it up. */
+function upFrom(lines: Line[], at: number): Line[] {
+  const up: Line[] = []
+  for (let i = at; i >= 0; i--) if (up.length === 0 || lines[i].depth < up.at(-1)!.depth) up.push(lines[i])
+  return up
+}
+
+/**
+ * The lines shown with one more: the one asked for (by the search), put away under a folded bullet, comes back to its
+ * place, with the ones it hangs under and the ones that hang under it (unless it is folded itself). The rest stays as
+ * it was.
+ */
+export function withLine(all: Line[], shown: Line[], id: string | undefined): Line[] {
+  const at = id ? all.findIndex((line) => line.entry.id === id) : -1
+  if (at < 0 || shown.some((line) => line.entry.id === id)) return shown
+  let end = at + 1
+  while (end < all.length && all[end].depth > all[at].depth) end++
+  const lines = new Set([...shown, ...upFrom(all, at), ...collapseLines(all.slice(at, end))])
+  return all.filter((line) => lines.has(line))
+}
+
+/**
+ * The folded bullets that have to open for what is written under `parentId` to show: that one, and the ones it hangs
+ * under. Not what is over `asked`, the line that shows with its own lines even folded away (`withLine`).
+ */
+export function foldsOver(lines: Line[], parentId: string | undefined, asked?: string): string[] {
+  const up = upFrom(lines, lines.findIndex((line) => line.entry.id === parentId))
+  const top = up.findIndex((line) => line.entry.id === asked)
+  return (top < 0 ? up : up.slice(0, top + 1)).flatMap(({ entry }) => (entry.collapsed ? [entry.id] : []))
 }
 
 /**

@@ -141,6 +141,19 @@ describe('journal store', () => {
     expect(await db.entries.count()).toBe(2)
   })
 
+  it('reads what a day will have without writing it, by the ids it is written with once opened', async () => {
+    const db = newDb()
+    const a = await addEntry(today, { type: 'task', text: 'Regar' }, undefined, db)
+    await setRepeat(a.id, { every: 'day' }, '2026-12-13', db)
+    const own = await addEntry(tomorrow, { type: 'task', text: 'Banco' }, undefined, db)
+    const read = async () => (await readDaysAhead('2026-12-13', '2026-12-14', db)).sort((x, y) => x.order - y.order).map((e) => [e.id, e.text])
+    const before = await read()
+    expect(before).toEqual([[own.id, 'Banco'], [`${a.id}~2026-12-14`, 'Regar']])
+    expect(await db.entries.count()).toBe(2)
+    expect(await ensureRepeats('2026-12-14', db)).toBe(1)
+    expect(await read()).toEqual(before)
+  })
+
   it('changing or stopping a series from a copy drops the open copies ahead', async () => {
     const db = newDb()
     const a = await addEntry(today, { type: 'task', text: 'Regar' }, undefined, db)

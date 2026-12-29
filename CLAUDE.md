@@ -24,6 +24,8 @@ Bullet journal pessoal de um usuário só, em português do Brasil, irmão do No
 ## Telas
 
 - **O que rola.** No celular só o conteúdo rola, entre as barras (`data-scroller`, `src/lib/scroll.ts`), e a página em si nunca faz bounce: nada de barra `fixed` por cima do conteúdo, nem de `window.scrollTo`/`scrollY` (usar `scrollScreen`, `scrollTop` e `screenScroller`). No computador quem rola é a página.
+- **Endereço de uma página** (`src/features/journal/address.ts`): `pageAddress` diz onde cada página abre. `?linha=<id>` (ou `linha=reflexao`) abre já na linha, à vista e tingida por um instante, mesmo dobrada ou escondida; `?busca=<a busca>` põe o "‹ Busca" acima do título. Link de uma página para outra passa por `useWithSearch`, para esse caminho de volta não se perder. `/mes/AAAA-MM` (a lista e a reflexão de um mês que passou) não está em menu nenhum: só a busca e o "Aparece em" das coleções levam a ela.
+- **Busca** (`src/features/search`): a lógica é pura e tem testes (`search.ts` acha, `rows.ts` diz o que cada linha mostra). O que foi pedido mora no endereço; como a lista estava (`session.ts`) vale até se ir para outra tela.
 - **Voltar do Android** (`src/lib/back.ts`): fecha o que está aberto (`role="dialog"` ou `data-closes-on-back`, pelo Esc), senão segue o `back` da `Page`, senão vai para a primeira tela, e dela sai do app. No app Android a navegação sempre troca o endereço (não empilha histórico).
 
 ## Servidor (Supabase)
