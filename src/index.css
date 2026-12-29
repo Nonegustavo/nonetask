@@ -9,8 +9,6 @@
    laranja. Os mesmos valores nos quatro apps; só o destaque muda. */
 :root {
   color-scheme: dark;
-  /* Em volta do app, no computador. */
-  --outside: #0f1013;
   --plane: #15161a;
   --surface: #1c1e23;
   --surface-2: #24272d;
@@ -61,7 +59,6 @@
    um laranja mais escuro para texto e ícones sobre o papel; as cores dos outros apps descem um tom para ler. */
 :root[data-theme='light'] {
   color-scheme: light;
-  --outside: #e6e4de;
   --plane: #f4f3ef;
   --surface: #fcfcfb;
   --surface-2: #eceae4;
@@ -115,7 +112,6 @@
   --color-on-accent: var(--on-accent);
   --color-on-critical: var(--on-critical);
   --color-paper: var(--paper);
-  --color-outside: var(--outside);
   --color-app-note: var(--app-note);
   --color-app-task: var(--app-task);
   --color-app-cash: var(--app-cash);
@@ -268,15 +264,9 @@
   }
 }
 
-/* The page's own grey on the phone; on the computer, the app is a column on the darker grey around it
-   (Layout gives the column its own background). */
+/* The page's own grey, on the phone and on the computer: the app takes the whole window there too. */
 html {
   background: var(--plane);
-}
-@media (width >= 64rem) {
-  html {
-    background: var(--outside);
-  }
 }
 
 /* On the phone only the content scrolls, between the bars (src/lib/scroll.ts): the page itself never bounces. */
@@ -328,6 +318,18 @@ body {
   width: var(--g);
   height: var(--g);
   flex-shrink: 0;
+}
+
+/* Two columns on one sheet, as the computer has the day's page and the months ahead (`lg:g-cols`). The first is a
+   whole number of squares wide, so the second starts on a dot too and its lines keep to the grid; a browser that
+   can't round a width gives each half the sheet. What is in the first stops two squares short of the second: the
+   last of them is the margin where the second column's signifiers go. */
+@utility g-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  @supports (width: round(down, 50%, 1px)) {
+    grid-template-columns: round(down, 50%, var(--g)) minmax(0, 1fr);
+  }
 }
 
 /* A dropped bullet: one even line through the middle of every line of its text (the bullet's sign

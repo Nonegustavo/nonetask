@@ -29,6 +29,7 @@ export default function MonthPage() {
   return (
     <Page
       title={monthLabel(month)}
+      wide="full"
       back={search ?? { to: origin, label: originName(origin) }}
       actions={
         <>

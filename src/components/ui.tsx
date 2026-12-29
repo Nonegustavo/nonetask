@@ -47,8 +47,12 @@ export function Page({
   /** A second bar, under the title, that stays put as the title does (the week strip). */
   bar?: ReactNode
   tone?: Tone
-  /** On a wide screen (the computer), room for two columns of cards: see Columns. The phone doesn't change. */
-  wide?: boolean
+  /**
+   * How much of the computer's window the screen takes. Without it, a column to read, in the middle; `true`, a
+   * wider one, with room for two columns of cards (see Columns); `'full'`, all of it, for a sheet of the notebook
+   * (the day, the months ahead, a collection). The phone doesn't change.
+   */
+  wide?: boolean | 'full'
   /**
    * 'side': the screen opens over the one it was called from, which stays under it (screenMotion.ts). It comes in
    * from the right, and nothing of the screen under it shows through.
@@ -76,8 +80,8 @@ export function Page({
       ref={ref}
       data-tone={tone}
       className={cx(
-        'flex w-full flex-col max-lg:min-h-0 max-lg:flex-1 lg:mx-auto lg:min-h-dvh lg:max-w-3xl lg:px-10 lg:pb-8',
-        wide && 'lg:max-w-6xl',
+        'flex w-full flex-col max-lg:min-h-0 max-lg:flex-1 lg:mx-auto lg:min-h-dvh lg:px-10 lg:pb-8',
+        wide === 'full' ? 'lg:max-w-none' : wide ? 'lg:max-w-6xl' : 'lg:max-w-3xl',
         shown ? (enter === 'side' ? 'animate-side bg-plane' : 'animate-enter') : 'opacity-0',
       )}
     >

@@ -75,6 +75,7 @@ export default function CollectionPage({ enter }: { enter?: 'side' }) {
     <Page
       title={collection?.title ?? ''}
       lead={collection && <Cover collection={collection} />}
+      wide="full"
       enter={enter}
       // To the search it was opened from, or to the list (which on the computer is beside it).
       back={searchBack ?? (wide ? undefined : { to: '/colecoes', label: 'Coleções' })}

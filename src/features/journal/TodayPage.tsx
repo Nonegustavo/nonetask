@@ -10,16 +10,16 @@ import { formatDay, relativeDay, shiftDay, type DayKey } from '../../lib/dates'
 import { useToday } from '../../lib/useToday'
 import { useAskedLine, useSearchBack, useWithSearch } from '../search/way'
 import { CopyPageButton } from './CopyPageButton'
-import { MonthBlock, OthersBlock } from './DayAside'
 import { DayPaper } from './DayPaper'
 import { WeekStrip } from './WeekStrip'
 
 /**
  * The day's page, as a sheet of the dot-grid notebook: the date at the top, what the other apps bring
  * for the day (workouts, habits, bills), the bullets written, the next empty line to write on, and the
- * day's reflection at the bottom. Above it, the week, a dot per bullet; on the computer, the month and
- * what the other apps bring sit beside it. Swiping sideways turns the page to the day before or after;
- * the Hoje tab brings back today.
+ * day's reflection at the bottom. Above it, the week, a dot per bullet, which opens into the month. On the
+ * computer the sheet takes the window's width, in two columns: what the other apps bring at the left, the
+ * day's own bullets at the right. Swiping sideways turns the page to the day before or after; the Hoje tab
+ * brings back today.
  */
 export default function TodayPage() {
   const today = useToday()
@@ -62,7 +62,7 @@ export default function TodayPage() {
   const marked = preview?.from === day ? preview.to : day
   const lineDay = line && day
   const drawDay = useCallback(
-    (key: DayKey) => <DayPaper day={key} today={today} autoFocus={quickNote && key === today} line={key === lineDay ? line : undefined} />,
+    (key: DayKey) => <DayPaper day={key} today={today} autoFocus={quickNote && key === today} line={key === lineDay ? line : undefined} columns />,
     [today, quickNote, line, lineDay],
   )
 
@@ -70,7 +70,7 @@ export default function TodayPage() {
     <Page
       title={day === today ? 'Hoje' : day === shiftDay(today, 1) ? 'Amanhã' : relativeDay(day, today)}
       tone="today"
-      wide
+      wide="full"
       back={back}
       actions={
         <>
@@ -97,20 +97,9 @@ export default function TodayPage() {
       }
       bar={<WeekStrip day={marked} today={today} onPick={turn} />}
     >
-      <div className="flex flex-1 flex-col lg:flex-row">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <DayPager date={day} onChange={turn} onDrag={dragging}>
-            {drawDay}
-          </DayPager>
-        </div>
-        {/* Above the pager (a page turning slides under it, not over it), and down the whole row. */}
-        <aside aria-label="Ao lado do dia" className="relative z-10 hidden w-[360px] shrink-0 bg-plane pl-5 lg:block">
-          <div className="sticky top-[calc(var(--page-head,6rem)+6rem)] flex flex-col gap-4">
-            <MonthBlock day={day} today={today} onPick={turn} />
-            <OthersBlock day={day} today={today} />
-          </div>
-        </aside>
-      </div>
+      <DayPager date={day} onChange={turn} onDrag={dragging}>
+        {drawDay}
+      </DayPager>
     </Page>
   )
 }

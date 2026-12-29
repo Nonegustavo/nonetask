@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { SkeletonLines } from '../../components/ui'
+import { SkeletonLines, cx } from '../../components/ui'
 import { useDaysAhead, useMonthLists } from '../../db/hooks'
 import type { Entry, MonthKey } from '../../db/types'
 import { formatDay } from '../../lib/dates'
@@ -10,7 +10,11 @@ import { Bullets } from './Bullets'
 import { SummaryItem, summaryLines } from './DaySummary'
 import { showsInFuture } from './logic'
 
-/** A month of Futuro: its own list, then the bullets of its days after today, in date order. */
+/**
+ * A month of Futuro: its name and its own list, then the bullets of its days after today, in date order. With
+ * `columns`, on the computer those go beside the list instead of under it: the name and the list in the first
+ * column, what has a day in the second, starting on the line of the month's name.
+ */
 export function FutureMonth({
   month,
   first,
@@ -18,6 +22,7 @@ export function FutureMonth({
   days,
   line,
   lineStays,
+  columns,
 }: {
   month: MonthKey
   first: boolean
@@ -27,6 +32,7 @@ export function FutureMonth({
   /** The bullet of the list it is opened at from the search (see Bullets). */
   line?: string
   lineStays?: boolean
+  columns?: boolean
 }) {
   const page = { log: 'monthly', month } as const
   const today = useToday()
@@ -38,11 +44,13 @@ export function FutureMonth({
       (a, b) => a.date!.localeCompare(b.date!) || (a.time ?? '').localeCompare(b.time ?? ''),
     )
   return (
-    <section aria-label={monthLabel(month)} className={first ? undefined : 'mt-(--g)'}>
-      <h2 id={`mes-${month}`} className="g-line scroll-mt-2 lg:scroll-mt-[calc(var(--page-head,6rem)+0.5rem)] font-display font-semibold first-letter:uppercase">
-        {monthLabel(month)}
-      </h2>
-      <Bullets page={page} entries={list} empty="" adder={{ placeholder: 'Para este mês…' }} line={line} lineStays={lineStays} />
+    <section aria-label={monthLabel(month)} className={cx(!first && 'mt-(--g)', columns && 'lg:g-cols')}>
+      <div className={cx('min-w-0', columns && 'lg:pr-[calc(var(--g)*2)]')}>
+        <h2 id={`mes-${month}`} className="g-line scroll-mt-2 lg:scroll-mt-[calc(var(--page-head,6rem)+0.5rem)] font-display font-semibold first-letter:uppercase">
+          {monthLabel(month)}
+        </h2>
+        <Bullets page={page} entries={list} empty="" adder={{ placeholder: 'Para este mês…' }} line={line} lineStays={lineStays} />
+      </div>
       {!dated ? (
         <SkeletonLines lines={1} />
       ) : (

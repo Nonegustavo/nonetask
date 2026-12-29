@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
-import { SkeletonLines } from '../../components/ui'
+import { SkeletonLines, cx } from '../../components/ui'
 import { usePage, useSettingsOnceRead } from '../../db/hooks'
 import { formatDay, type DayKey } from '../../lib/dates'
 import { holidayOn, holidaySettings } from '../../lib/holidays'
+import { useWide } from '../../lib/useWide'
 import { LinkedLines, useLinked } from '../linked/LinkedLines'
 import { REFLECTION_LINE } from './address'
 import { Bullets } from './Bullets'
@@ -20,6 +21,7 @@ export function DayPaper({
   autoFocus,
   line,
   lineStays,
+  columns,
 }: {
   day: DayKey
   today: DayKey
@@ -28,6 +30,12 @@ export function DayPaper({
   line?: string
   /** It is beside the search, where a page opens by itself as one types. */
   lineStays?: boolean
+  /**
+   * On the computer the sheet has two columns (the day's own screen, which gives it the window's width): what the
+   * other apps bring in the first, always there, and the day's own bullets in the second. A day the other apps
+   * bring nothing to keeps one column, and so does the phone.
+   */
+  columns?: boolean
 }) {
   const page: JournalPage = { log: 'daily', date: day }
   // The repeating bullets of today, or of a day ahead being planned, are written on its page. A day that passed keeps
@@ -55,6 +63,10 @@ export function DayPaper({
     const timer = setTimeout(() => setSettled(true), LINKED_WAIT_MS)
     return () => clearTimeout(timer)
   }, [settled, read, entries])
+  // By what the other apps bring, not by what of it shows: checking off the last habit with what's done hidden
+  // doesn't send the day's bullets across the sheet.
+  const wide = useWide()
+  const beside = !!columns && wide && !!linked?.length
   return (
     <article className="paper flex-1" aria-label={formatDay(day)} data-day={day} onPointerDownCapture={touch} onFocusCapture={touch}>
       {/* Two rows of the grid: the day's number, big, in the orange, and the weekday and the month beside it. */}
@@ -74,19 +86,24 @@ export function DayPaper({
         </div>
       </header>
       {settled ? (
-        <>
-          <LinkedLines day={day} today={today} />
-          <Bullets page={page} entries={entries} empty="" adder={{ autoFocus }} hideDone={hideDone} line={line} lineStays={lineStays} />
-        </>
+        // The same two boxes with one column or two, so a line being written stays when the sheet changes shape.
+        <div className={cx(beside && 'lg:g-cols')}>
+          <div className={cx('min-w-0', beside && 'lg:pr-[calc(var(--g)*2)]')}>
+            <LinkedLines day={day} today={today} fixed={beside} />
+          </div>
+          <div className="min-w-0">
+            <Bullets page={page} entries={entries} empty="" adder={{ autoFocus }} hideDone={hideDone} line={line} lineStays={lineStays} />
+            {/* Hiding what's done hides the day's reflection too: the page keeps only what's still to do. (Not one
+                the search opened the page at.) */}
+            {(!hideDone || line === REFLECTION_LINE) && (
+              <div className="mt-(--g)">
+                <ReflectionCard page={{ date: day }} title="Reflexão do dia" onPaper found={line === REFLECTION_LINE} foundStays={lineStays} />
+              </div>
+            )}
+          </div>
+        </div>
       ) : (
         <SkeletonLines lines={3} />
-      )}
-      {/* Hiding what's done hides the day's reflection too: the page keeps only what's still to do. (Not one the
-          search opened the page at.) */}
-      {settled && (!hideDone || line === REFLECTION_LINE) && (
-        <div className="mt-(--g)">
-          <ReflectionCard page={{ date: day }} title="Reflexão do dia" onPaper found={line === REFLECTION_LINE} foundStays={lineStays} />
-        </div>
       )}
     </article>
   )

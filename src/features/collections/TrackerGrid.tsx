@@ -33,7 +33,8 @@ export function TrackerGrid({ collection }: { collection: Collection }) {
 
   return (
     <section aria-label="Rastreador" className="mb-(--g)">
-      <div className="g-line flex items-center gap-1">
+      {/* The computer's sheet is as wide as the window: the month's arrows stay by the grid, not at the sheet's edges. */}
+      <div className="g-line flex items-center gap-1 lg:max-w-[calc(var(--g)*24)]">
         <IconButton label="Mês anterior" onClick={() => setMonth(shiftMonth(month, -1))}>
           <ChevronLeft size={18} />
         </IconButton>
